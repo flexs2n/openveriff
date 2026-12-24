@@ -1,0 +1,25 @@
+{
+  "name": "openveriff",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "check:comments": "node scripts/check-no-comments.mjs",
+    "build:networks": "node scripts/build-networks.mjs",
+    "check:networks": "node scripts/build-networks.mjs --check",
+    "build:studio": "vite build sites/studio",
+    "serve": "node scripts/serve-all.mjs",
+    "verify:conformance": "node scripts/verify-conformance.mjs",
+    "build:deploy": "node scripts/build-deployment.mjs"
+  },
+  "dependencies": {
+    "@yowasp/yosys": "^0.50.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}

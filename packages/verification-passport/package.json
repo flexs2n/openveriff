@@ -1,0 +1,16 @@
+{
+  "name": "@openveriff/verification-passport",
+  "version": "1.0.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Canonical openveriff-passport/v1 schema, Web Crypto ECDSA P-256 signer/verifier, 0-byte RTL egress guard, Web Component badge, and native CI runner CLI.",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./badge": "./src/passport-badge.js"
+  },
+  "bin": {
+    "openveriff-verify": "./bin/openveriff-verify.mjs",
+    "openveriff-runner": "./bin/openveriff-runner.mjs"
+  }
+}

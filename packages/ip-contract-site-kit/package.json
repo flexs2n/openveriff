@@ -1,0 +1,11 @@
+{
+  "name": "@openveriff/ip-contract-site-kit",
+  "version": "1.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Forkable 2-file Open Agentic Website generator for publishing machine-callable semiconductor IP interface contracts and formal harnesses.",
+  "main": "./src/generator.js",
+  "bin": {
+    "create-ip-contract-site": "./bin/create-ip-contract-site.mjs"
+  }
+}

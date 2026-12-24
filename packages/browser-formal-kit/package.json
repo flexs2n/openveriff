@@ -1,0 +1,15 @@
+{
+  "name": "@openveriff/browser-formal-kit",
+  "version": "1.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Zero-server WebAssembly Yosys formal verification, vacuity guard, equivalence checking, VCD waveform SVG, and schematic SVG toolkit.",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./worker": "./src/yosys-worker.js"
+  },
+  "dependencies": {
+    "@yowasp/yosys": "^0.50.0"
+  }
+}
