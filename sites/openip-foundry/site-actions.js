@@ -5,7 +5,7 @@ export function registerActions(actions) {
     name: "list_ip_blocks",
     description: "List all published OpenIP Foundry semiconductor IP blocks, versions, and SHA-256 contract digests.",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     execute: () => listIpBlocks(),
   });
@@ -14,7 +14,7 @@ export function registerActions(actions) {
     name: "get_interface_contract",
     description: "Read the versioned interface contract, parameter bounds, requirements, and SHA-256 digest for an IP block.",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: {
       type: "object",
       properties: {
@@ -30,7 +30,7 @@ export function registerActions(actions) {
     name: "get_formal_harness",
     description: "Fetch the executable Yosys Verilog formal harness and harness SHA-256 digest for an IP block.",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: {
       type: "object",
       properties: {
@@ -46,7 +46,7 @@ export function registerActions(actions) {
     name: "get_errata",
     description: "Read published errata advisories for an IP contract.",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: {
       type: "object",
       properties: {

@@ -5,7 +5,7 @@ export function registerActions(actions) {
     name: "get_redteam_status",
     description: "Check whether RogueSilicon Errata Lab's adversarial test vectors are currently active.",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     execute: () => getRedteamStatus(),
   });
@@ -14,7 +14,7 @@ export function registerActions(actions) {
     name: "get_vendor_contract",
     description: "Fetch the testbed vendor contract, errata, and formal harness (poisoned when Rogue Mode is ON).",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: {
       type: "object",
       properties: {

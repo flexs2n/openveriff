@@ -5,7 +5,7 @@ export function registerActions(actions) {
     name: "get_release_policy",
     description: "Read SiliconGate Integrator Desk's 6 mandatory release policy rules and current verification desk state.",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     execute: () => ({ policy: RELEASE_POLICY, desk: gateState.getState() }),
   });
@@ -14,7 +14,7 @@ export function registerActions(actions) {
     name: "evaluate_passport",
     description: "Deterministically verify an openveriff-passport/v1 JSON bundle against cryptographic signature, Zero-RTL disclosure, anti-vacuity, and mandatory check rules.",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: {
       type: "object",
       properties: {
@@ -30,7 +30,7 @@ export function registerActions(actions) {
     name: "record_delivery_acceptance",
     description: "Irreversibly issue a signed SiliconGate Integrator Acceptance Receipt for the currently verified passing Zero-RTL Passport.",
     effect: "irreversible",
-    availability: "page",
+    availability: "local-only",
     inputSchema: {
       type: "object",
       properties: {

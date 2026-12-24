@@ -388,6 +388,15 @@ export class StudioController {
         raw_log_sha256: this.equivResult.rawLogSha256,
       });
     }
+    if (checks.length === 0) {
+      checks.push({
+        check_id: "CHK-FORMAL-01",
+        requirement_id: bench?.requirements?.[0]?.id || "REQ-FORMAL-01",
+        method: bench?.mode === "equivalence" ? "yosys_equiv_check" : "yosys_sat_bmc",
+        status: "NOT RUN",
+        raw_log_sha256: null,
+      });
+    }
     return checks;
   }
 
@@ -396,9 +405,6 @@ export class StudioController {
       return { ok: false, reason: `Workspace version mismatch (current v${this.version}). Re-read state before sealing.` };
     }
     const checks = this.collectChecksForPassport();
-    if (checks.length === 0) {
-      return { ok: false, reason: "Run at least one deterministic check (lint, formal, or equivalence) before sealing a Verification Passport." };
-    }
     const disclosureLevel = args.disclosureLevel || "zero_rtl_customer";
     return {
       ok: true,

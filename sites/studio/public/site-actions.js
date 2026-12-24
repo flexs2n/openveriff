@@ -13,7 +13,7 @@ export function registerActions(actions) {
     name: "get_workspace_state",
     description: "Read the active RTL benchmark, revision SHA-256, latest lint/formal/equivalence verdicts, vacuity status, 0-byte RTL egress meter, peer links, and sealed passport status. Changes nothing.",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     execute() {
       const ctrl = getController();
@@ -35,7 +35,7 @@ export function registerActions(actions) {
     name: "list_benchmarks",
     description: "List all built-in hardware verification benchmarks (AXI-Stream Skid Buffer, Sync Circular FIFO, ALU Refactoring Equivalence).",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     execute() {
       const ctrl = getController();
@@ -47,7 +47,7 @@ export function registerActions(actions) {
     name: "load_benchmark",
     description: "Switch the active Verilog design to a named benchmark and variant (buggy or fixed).",
     effect: "write",
-    availability: "page",
+    availability: "local-only",
     inputSchema: {
       type: "object",
       properties: {
@@ -68,7 +68,7 @@ export function registerActions(actions) {
     name: "run_structural_lint",
     description: "Run local WebAssembly @yowasp/yosys elaboration, structural lint (check), and SVG schematic generation on the active RTL with 0 bytes egress.",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     execute() {
       const ctrl = getController();
@@ -81,7 +81,7 @@ export function registerActions(actions) {
     name: "run_formal_verification",
     description: "Run local WebAssembly @yowasp/yosys Vacuity Guard and SAT formal property verification on the active RTL, producing a live VCD counterexample waveform on FAIL or proof on PASS.",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: {
       type: "object",
       properties: {
@@ -100,7 +100,7 @@ export function registerActions(actions) {
     name: "run_equivalence_check",
     description: "Run local WebAssembly @yowasp/yosys formal Logic Equivalence Checking (equiv_make, equiv_simple, equiv_induct) comparing active RTL against golden RTL.",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     execute() {
       const ctrl = getController();
@@ -113,7 +113,7 @@ export function registerActions(actions) {
     name: "inspect_rtl_diff",
     description: "Return the reviewable unified diff between the active RTL and the reviewed reference fix without modifying code.",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     execute() {
       const ctrl = getController();
@@ -126,7 +126,7 @@ export function registerActions(actions) {
     name: "verify_passport_bundle",
     description: "Deterministically verify an openveriff-passport/v1 JSON bundle (ECDSA P-256 signature, SHA-256 digest, Zero-RTL boundary, anti-vacuity, and checks).",
     effect: "read",
-    availability: "page",
+    availability: "local-only",
     inputSchema: {
       type: "object",
       properties: {
@@ -145,7 +145,7 @@ export function registerActions(actions) {
     name: "seal_verification_passport",
     description: "Irreversibly seal and sign an openveriff-passport/v1 Verification Passport with Web Crypto ECDSA P-256 after human confirmation.",
     effect: "irreversible",
-    availability: "page",
+    availability: "local-only",
     inputSchema: {
       type: "object",
       properties: {
