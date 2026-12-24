@@ -14,6 +14,7 @@
     "build:studio": "vite build sites/studio",
     "serve": "node scripts/serve-all.mjs",
     "verify:conformance": "node scripts/verify-conformance.mjs",
+    "ci:formal": "node packages/verification-passport/bin/openveriff-ci.mjs --config openveriff.yml --out-dir openveriff-ci-out",
     "build:deploy": "node scripts/build-deployment.mjs"
   },
   "dependencies": {

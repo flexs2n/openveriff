@@ -11,6 +11,7 @@
   },
   "bin": {
     "openveriff-verify": "./bin/openveriff-verify.mjs",
-    "openveriff-runner": "./bin/openveriff-runner.mjs"
+    "openveriff-runner": "./bin/openveriff-runner.mjs",
+    "openveriff-ci": "./bin/openveriff-ci.mjs"
   }
 }

@@ -16,9 +16,16 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run check:comments
-      - run: node packages/verification-passport/bin/openveriff-runner.mjs --benchmark axi_stream_skid --variant fixed --out passport.json
-      - run: node packages/verification-passport/bin/openveriff-verify.mjs passport.json
-      - uses: actions/upload-artifact@v4
+      - name: Run OpenVeriff Hardware Formal CI Gate
+        run: node packages/verification-passport/bin/openveriff-ci.mjs --config openveriff.yml --out-dir openveriff-ci-out
+      - name: Verify Signed Verification Passports Offline
+        run: |
+          node packages/verification-passport/bin/openveriff-verify.mjs openveriff-ci-out/axi_stream_skid.passport.json
+          node packages/verification-passport/bin/openveriff-verify.mjs openveriff-ci-out/sync_fifo.passport.json
+          node packages/verification-passport/bin/openveriff-verify.mjs openveriff-ci-out/alu_equiv.passport.json
+      - name: Upload Formal CI Passports, PR Summary & Compliance RTM CSV
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: openveriff-passport
-          path: passport.json
+          name: openveriff-ci-evidence
+          path: openveriff-ci-out/

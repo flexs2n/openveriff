@@ -1,0 +1,23 @@
+version: 1
+project: openveriff-hardware-ci
+thresholds:
+  min_cover_percent: 100
+  min_mutation_percent: 100
+  block_on_vacuous: true
+modules:
+  - name: axi_stream_skid
+    benchmark: axi_stream_skid
+    variant: fixed
+    mode: formal
+    auto_harness: true
+    seq_depth: 8
+  - name: sync_fifo
+    benchmark: sync_fifo
+    variant: fixed
+    mode: formal
+    auto_harness: true
+    seq_depth: 8
+  - name: alu_equiv
+    benchmark: alu_equiv
+    variant: fixed
+    mode: equivalence

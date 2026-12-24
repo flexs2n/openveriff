@@ -1,6 +1,7 @@
 node_modules/
 dist/
 deploy-out/
+openveriff-ci-out/
 .vite/
 *.log
 .DS_Store
