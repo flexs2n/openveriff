@@ -170,11 +170,93 @@ select:focus, input[type="text"]:focus {
   cursor: pointer;
 }
 
-.rtab-btn:hover, .btab-btn:hover { color: var(--fg); }
-.rtab-btn.active, .btab-btn.active {
+.rtab-btn:hover, .btab-btn:hover, .ctab-btn:hover { color: var(--fg); }
+.rtab-btn.active, .btab-btn.active, .ctab-btn.active {
   color: var(--fg);
   border-bottom-color: var(--cyan);
   background: rgba(88, 166, 255, 0.06);
+}
+
+.ctab-btn {
+  background: transparent;
+  color: var(--fg-dim);
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 5px 9px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ci-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.ci-metric {
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 7px 9px;
+}
+
+.ci-metric-label {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--fg-faint);
+  letter-spacing: 0.05em;
+  margin-bottom: 4px;
+}
+
+.ci-metric-val {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.ci-meter {
+  margin-top: 6px;
+  height: 4px;
+  background: var(--bg-3);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.ci-meter-fill {
+  height: 100%;
+  background: var(--amber);
+  transition: width 160ms ease;
+}
+
+.ci-meter-fill.ok { background: var(--green); }
+
+.ci-section {
+  border: 1px solid var(--line);
+  background: var(--bg-1);
+  border-radius: 3px;
+  margin-bottom: 10px;
+}
+
+.ci-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+}
+
+.ci-artifact-pre {
+  padding: 8px 10px;
+  background: var(--bg-0);
+  max-height: 220px;
+  overflow: auto;
 }
 
 .editor-shell {

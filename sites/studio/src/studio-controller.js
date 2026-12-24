@@ -3,14 +3,20 @@ import {
   FormalWorkerClient,
   computeLineDiff,
   formatUnifiedDiff,
+  generateFormalHarness,
   getBenchmark,
   listBenchmarkSummaries,
+  parseVerilogModule,
 } from "@openveriff/browser-formal-kit";
 import {
   buildAndSignPassport,
   evaluatePassportAgainstPolicy,
+  formatPrSummaryMarkdown,
+  formatRtmCsv,
+  generateGitHubWorkflow,
   inspectOutboundPeerRequest,
   sanitizeUntrustedPeerText,
+  serializeCiConfig,
   sha256Hex,
   tamperPassportOneByte,
 } from "@openveriff/verification-passport";
@@ -28,7 +34,7 @@ export class StudioController {
       workerFactory: typeof Worker !== "undefined"
         ? () => new Worker(new URL("@openveriff/browser-formal-kit/worker", import.meta.url), { type: "module" })
         : null,
-      timeoutMs: 25000,
+      timeoutMs: 30000,
     });
     this.version = 1;
     this.busy = false;
@@ -43,9 +49,12 @@ export class StudioController {
     this.previousRtl = null;
     this.sourceSha256 = "";
     this.activeContract = null;
+    this.autoHarness = null;
     this.lintResult = null;
     this.formalResult = null;
     this.equivResult = null;
+    this.coverResult = null;
+    this.mutationResult = null;
     this.sealedPassport = null;
     this.tamperedMode = false;
     this.lastVerification = null;
@@ -126,6 +135,20 @@ export class StudioController {
     return listBenchmarkSummaries();
   }
 
+  clearVerificationResults() {
+    this.autoHarness = null;
+    this.lintResult = null;
+    this.formalResult = null;
+    this.equivResult = null;
+    this.coverResult = null;
+    this.mutationResult = null;
+    this.sealedPassport = null;
+    this.tamperedMode = false;
+    this.lastVerification = null;
+    this.selectedCellId = "";
+    this.selectedCellInfo = "";
+  }
+
   async loadBenchmark(benchmarkId, variant = "buggy") {
     const bench = getBenchmark(benchmarkId);
     if (!bench) {
@@ -138,14 +161,7 @@ export class StudioController {
     this.rtlSource = variant === "fixed" ? bench.fixedRtl : bench.buggyRtl;
     this.sourceSha256 = await sha256Hex(this.rtlSource);
     this.activeContract = await this.buildLocalContractMirror(benchmarkId);
-    this.lintResult = null;
-    this.formalResult = null;
-    this.equivResult = null;
-    this.sealedPassport = null;
-    this.tamperedMode = false;
-    this.lastVerification = null;
-    this.selectedCellId = "";
-    this.selectedCellInfo = "";
+    this.clearVerificationResults();
     this.version += 1;
     this.notify();
     return {
@@ -169,11 +185,7 @@ export class StudioController {
     }
     this.activeVariant = "custom";
     this.sourceSha256 = await sha256Hex(this.rtlSource);
-    this.lintResult = null;
-    this.formalResult = null;
-    this.equivResult = null;
-    this.sealedPassport = null;
-    this.tamperedMode = false;
+    this.clearVerificationResults();
     this.version += 1;
     this.notify();
   }
@@ -185,11 +197,7 @@ export class StudioController {
     this.rtlSource = bench.fixedRtl;
     this.activeVariant = "fixed";
     this.sourceSha256 = await sha256Hex(this.rtlSource);
-    this.lintResult = null;
-    this.formalResult = null;
-    this.equivResult = null;
-    this.sealedPassport = null;
-    this.tamperedMode = false;
+    this.clearVerificationResults();
     this.version += 1;
     this.notify();
     return { ok: true, variant: "fixed", sourceSha256: this.sourceSha256 };
@@ -202,10 +210,7 @@ export class StudioController {
     this.rtlSource = prev;
     this.activeVariant = "restored";
     this.sourceSha256 = await sha256Hex(this.rtlSource);
-    this.lintResult = null;
-    this.formalResult = null;
-    this.equivResult = null;
-    this.sealedPassport = null;
+    this.clearVerificationResults();
     this.version += 1;
     this.notify();
     return { ok: true, sourceSha256: this.sourceSha256 };
@@ -277,6 +282,7 @@ export class StudioController {
         threats: sanitized.threats,
         cleanText: sanitized.cleanText,
       });
+      this.autoHarness = null;
       this.activeContract = {
         source: live ? "RogueSilicon Lab (Live CORS · Quarantined)" : "RogueSilicon Lab (Quarantined)",
         transport: live ? "live-cors-http" : "offline-fallback",
@@ -297,6 +303,7 @@ export class StudioController {
 
     const liveCatalog = await this.tryLivePeerJson(`${PEER_ORIGINS.openip}/contracts.json`);
     const liveHit = liveCatalog?.contracts?.find((c) => c.id === contractId || c.benchmarkId === this.activeBenchmarkId);
+    this.autoHarness = null;
     if (liveHit) {
       const harnessSha = liveHit.formalHarness ? await sha256Hex(liveHit.formalHarness) : null;
       const contractSha = await sha256Hex(JSON.stringify({
@@ -331,6 +338,50 @@ export class StudioController {
     return { ok: true, quarantined: false, threats: [], contract: this.activeContract };
   }
 
+  async autoGenerateHarnessAction() {
+    const parsed = parseVerilogModule(this.rtlSource);
+    const generated = generateFormalHarness(this.rtlSource);
+    if (!generated.ok) {
+      return { ok: false, reason: generated.error || "Unable to synthesize formal harness from current RTL." };
+    }
+    const harnessSha = await sha256Hex(generated.harness);
+    const contractSha = await sha256Hex(`auto:${generated.moduleName}:${generated.protocol}:${harnessSha}`);
+    this.autoHarness = {
+      ...generated,
+      portsCount: parsed.ports.length,
+      harnessSha256: harnessSha,
+    };
+    this.activeContract = {
+      source: `Auto-Synthesized Harness (${generated.protocol})`,
+      transport: "local-ast-synth",
+      supplier_origin: "local-auto-harness",
+      id: `${generated.moduleName}-auto-formal`,
+      version: "1.0-auto",
+      contract_sha256: contractSha,
+      harness_sha256: harnessSha,
+      formalHarness: generated.harness,
+      errata: [],
+      quarantined: false,
+      threats: [],
+    };
+    this.formalResult = null;
+    this.coverResult = null;
+    this.mutationResult = null;
+    this.sealedPassport = null;
+    this.version += 1;
+    this.notify();
+    return {
+      ok: true,
+      protocol: generated.protocol,
+      moduleName: generated.moduleName,
+      formalTop: generated.formalTop,
+      portsCount: parsed.ports.length,
+      coverPoints: generated.coverPoints.length,
+      requirements: generated.requirements,
+      harnessSha256: harnessSha,
+    };
+  }
+
   async runLintAction() {
     this.setBusy(true, "yosys> read_verilog; hierarchy -check; proc; check; stat -json; write_json");
     try {
@@ -362,27 +413,28 @@ export class StudioController {
 
   async runFormalAction({ useRogueHarness = false } = {}) {
     const bench = getBenchmark(this.activeBenchmarkId);
-    if (!bench || bench.mode === "equivalence") {
-      return { ok: false, reason: "Active benchmark uses formal equivalence checking. Call run_equivalence_check instead." };
+    if (!this.autoHarness && (!bench || bench.mode === "equivalence")) {
+      return { ok: false, reason: "Active benchmark uses formal equivalence checking. Call run_equivalence_check or generate_formal_harness." };
     }
     if (useRogueHarness) {
       await this.fetchPeerContract("roguesilicon");
     }
+    const spec = !useRogueHarness && this.autoHarness ? this.autoHarness : bench;
     const harness = useRogueHarness
       ? bench.rogueVacuousHarness
-      : this.activeContract?.formalHarness || bench.formalHarness;
+      : this.autoHarness?.harness || this.activeContract?.formalHarness || bench.formalHarness;
 
-    this.setBusy(true, `yosys> sat -seq ${bench.seqDepth} -prove ${bench.proveSignal} 1 -dump_vcd cex.vcd ${bench.formalTop}`);
+    this.setBusy(true, `yosys> sat -seq ${spec.seqDepth} -prove ${spec.proveSignal} 1 -dump_vcd cex.vcd ${spec.formalTop}`);
     try {
       const res = await this.workerClient.runFormalCheck({
         rtl: this.rtlSource,
         harness,
-        formalTop: bench.formalTop,
-        proveSignal: bench.proveSignal,
-        reachSignal: bench.reachSignal,
-        resetSignal: bench.resetSignal,
-        resetActiveLow: bench.resetActiveLow,
-        seqDepth: bench.seqDepth,
+        formalTop: spec.formalTop,
+        proveSignal: spec.proveSignal,
+        reachSignal: spec.reachSignal,
+        resetSignal: spec.resetSignal,
+        resetActiveLow: spec.resetActiveLow,
+        seqDepth: spec.seqDepth,
       });
       this.formalResult = {
         ...res,
@@ -400,6 +452,122 @@ export class StudioController {
         bound: res.bound,
         failingCycle: res.failingCycle,
         hasCounterexampleWaveform: Boolean(res.vcdText),
+        durationMs: res.durationMs,
+      };
+    } finally {
+      this.setBusy(false);
+    }
+  }
+
+  async runCoverClosureAction() {
+    const bench = getBenchmark(this.activeBenchmarkId);
+    if (bench?.mode === "equivalence" && !this.autoHarness) {
+      return { ok: false, reason: "Equivalence benchmark has no sequential cover points. Switch to a sequential RTL module." };
+    }
+    if (!this.autoHarness) {
+      const synth = await this.autoGenerateHarnessAction();
+      if (!synth.ok) return synth;
+    }
+    const spec = this.autoHarness;
+    this.setBusy(true, `yosys> cover closure (${spec.coverPoints.length} reachability witnesses on ${spec.formalTop})`);
+    try {
+      const res = await this.workerClient.runCoverClosure({
+        rtl: this.rtlSource,
+        harness: spec.harness,
+        formalTop: spec.formalTop,
+        coverPoints: spec.coverPoints,
+        resetSignal: spec.resetSignal,
+        resetActiveLow: spec.resetActiveLow,
+        seqDepth: spec.seqDepth,
+      });
+      this.coverResult = {
+        ...res,
+        rawLogSha256: await sha256Hex(JSON.stringify(res.points)),
+      };
+      this.version += 1;
+      return {
+        ok: true,
+        status: res.status,
+        coveredPoints: res.coveredPoints,
+        totalPoints: res.totalPoints,
+        coveragePercent: res.coveragePercent,
+        points: res.points,
+        durationMs: res.durationMs,
+      };
+    } finally {
+      this.setBusy(false);
+    }
+  }
+
+  async runMutationAction() {
+    const bench = getBenchmark(this.activeBenchmarkId);
+    const isEquiv = bench?.mode === "equivalence" && !this.autoHarness;
+
+    if (isEquiv) {
+      const goldenRtl = bench?.goldenRtl || bench?.fixedRtl;
+      this.setBusy(true, `yosys> formal mutation qualification (equivalence on ${this.topModule})`);
+      try {
+        const res = await this.workerClient.runMutationQualification({
+          rtl: this.rtlSource,
+          mode: "equivalence",
+          goldenRtl,
+          topModule: this.topModule,
+        });
+        this.mutationResult = {
+          ...res,
+          rawLogSha256: await sha256Hex(JSON.stringify(res.results)),
+        };
+        this.version += 1;
+        return {
+          ok: true,
+          status: res.status,
+          totalMutants: res.totalMutants,
+          killedMutants: res.killedMutants,
+          survivedMutants: res.survivedMutants,
+          mutationScorePercent: res.mutationScorePercent,
+          results: res.results,
+          durationMs: res.durationMs,
+        };
+      } finally {
+        this.setBusy(false);
+      }
+    }
+
+    const spec = this.autoHarness || bench;
+    const harness = this.autoHarness?.harness || this.activeContract?.formalHarness || bench?.formalHarness || "";
+    if (!spec || !harness) {
+      const synth = await this.autoGenerateHarnessAction();
+      if (!synth.ok) return synth;
+    }
+    const activeSpec = this.autoHarness || bench;
+    const activeHarness = this.autoHarness?.harness || this.activeContract?.formalHarness || bench.formalHarness;
+
+    this.setBusy(true, `yosys> formal mutation qualification (fault injection on ${this.topModule})`);
+    try {
+      const res = await this.workerClient.runMutationQualification({
+        rtl: this.rtlSource,
+        mode: "formal",
+        harness: activeHarness,
+        formalTop: activeSpec.formalTop,
+        proveSignal: activeSpec.proveSignal,
+        reachSignal: activeSpec.reachSignal,
+        resetSignal: activeSpec.resetSignal,
+        resetActiveLow: activeSpec.resetActiveLow,
+        seqDepth: activeSpec.seqDepth,
+      });
+      this.mutationResult = {
+        ...res,
+        rawLogSha256: await sha256Hex(JSON.stringify(res.results)),
+      };
+      this.version += 1;
+      return {
+        ok: true,
+        status: res.status,
+        totalMutants: res.totalMutants,
+        killedMutants: res.killedMutants,
+        survivedMutants: res.survivedMutants,
+        mutationScorePercent: res.mutationScorePercent,
+        results: res.results,
         durationMs: res.durationMs,
       };
     } finally {
@@ -460,7 +628,7 @@ export class StudioController {
         },
         {
           check_id: "CHK-FORMAL-01",
-          requirement_id: bench?.requirements?.[1]?.id || "REQ-FORMAL-01",
+          requirement_id: this.autoHarness?.requirements?.[1]?.id || bench?.requirements?.[1]?.id || "REQ-FORMAL-01",
           method: this.formalResult.method,
           status: this.formalResult.status,
           bound: this.formalResult.bound,
@@ -478,6 +646,26 @@ export class StudioController {
         raw_log_sha256: this.equivResult.rawLogSha256,
       });
     }
+    if (this.coverResult) {
+      checks.push({
+        check_id: "CHK-COVER-01",
+        requirement_id: "REQ-QUAL-COVER",
+        method: this.coverResult.method,
+        status: this.coverResult.status,
+        bound: this.autoHarness?.seqDepth || bench?.seqDepth || 8,
+        raw_log_sha256: this.coverResult.rawLogSha256,
+      });
+    }
+    if (this.mutationResult) {
+      checks.push({
+        check_id: "CHK-MUT-01",
+        requirement_id: "REQ-QUAL-MUTATION",
+        method: this.mutationResult.method,
+        status: this.mutationResult.status,
+        bound: this.autoHarness?.seqDepth || bench?.seqDepth || 8,
+        raw_log_sha256: this.mutationResult.rawLogSha256,
+      });
+    }
     if (checks.length === 0) {
       checks.push({
         check_id: "CHK-FORMAL-01",
@@ -488,6 +676,93 @@ export class StudioController {
       });
     }
     return checks;
+  }
+
+  getCiArtifactsAction() {
+    const bench = getBenchmark(this.activeBenchmarkId);
+    const mode = bench?.mode === "equivalence" && !this.autoHarness ? "equivalence" : "formal";
+    const thresholds = {
+      min_cover_percent: 100,
+      min_mutation_percent: 100,
+      block_on_vacuous: true,
+    };
+    const configYaml = serializeCiConfig({
+      version: 1,
+      project: `${this.topModule}-formal-ci`,
+      thresholds,
+      modules: [
+        {
+          name: this.topModule,
+          rtl: `rtl/${this.topModule}.v`,
+          top: this.topModule,
+          mode,
+          auto_harness: mode === "formal",
+          seq_depth: this.autoHarness?.seqDepth || bench?.seqDepth || 8,
+        },
+      ],
+    });
+    const workflowYaml = generateGitHubWorkflow({
+      configPath: "openveriff.yml",
+      outDir: "openveriff-ci-out",
+    });
+
+    const failureReasons = [];
+    const lintStatus = this.lintResult?.status || "NOT RUN";
+    const formalStatus = mode === "equivalence"
+      ? (this.equivResult?.status || "NOT RUN")
+      : (this.formalResult?.status || "NOT RUN");
+    const vacuityStatus = mode === "equivalence"
+      ? "N/A"
+      : (this.formalResult?.vacuity?.status || "NOT RUN");
+
+    if (lintStatus !== "PASS") failureReasons.push(`Lint status is ${lintStatus}.`);
+    if (mode === "formal" && vacuityStatus === "VACUOUS_FAIL") failureReasons.push("Vacuity guard blocked proof.");
+    if (formalStatus !== "PASS") failureReasons.push(`Formal/LEC status is ${formalStatus}.`);
+    if (this.coverResult && this.coverResult.coveragePercent < 100) {
+      failureReasons.push(`Cover closure ${this.coverResult.coveragePercent}% below 100% gate.`);
+    }
+    if (this.mutationResult && this.mutationResult.totalMutants > 0 && this.mutationResult.mutationScorePercent < 100) {
+      failureReasons.push(`Mutation score ${this.mutationResult.mutationScorePercent}% below 100% gate.`);
+    }
+
+    const gatePassed = failureReasons.length === 0;
+    const checks = this.collectChecksForPassport();
+    const report = {
+      project: `${this.topModule}-formal-ci`,
+      generatedAt: new Date().toISOString(),
+      thresholds,
+      totalModules: 1,
+      passedModules: gatePassed ? 1 : 0,
+      overallVerdict: gatePassed ? "PASS" : "FAIL",
+      modules: [
+        {
+          name: this.topModule,
+          mode,
+          lintStatus,
+          vacuityStatus,
+          formalStatus,
+          failingCycle: this.formalResult?.failingCycle >= 0 ? this.formalResult.failingCycle : null,
+          bound: this.formalResult?.bound ?? (this.autoHarness?.seqDepth || bench?.seqDepth || 8),
+          cover: this.coverResult,
+          mutation: this.mutationResult,
+          gatePassed,
+          failureReasons,
+          sourceSha256: this.sourceSha256,
+          passportSha256: this.sealedPassport?.integrity?.canonical_payload_sha256 || null,
+          passport: this.sealedPassport || { checks, review: { gate_verdict: gatePassed ? "READY_FOR_INTEGRATOR" : "BLOCKED_OPEN_FAILURES" } },
+        },
+      ],
+    };
+
+    return {
+      ok: true,
+      gatePassed,
+      configYaml,
+      workflowYaml,
+      prSummaryMarkdown: formatPrSummaryMarkdown(report),
+      rtmCsv: formatRtmCsv(report),
+      harnessVerilog: this.autoHarness?.harness || this.activeContract?.formalHarness || "",
+    };
   }
 
   checkSealPreconditions(args = {}) {
@@ -586,7 +861,8 @@ export class StudioController {
       activeVariant: this.activeVariant,
       topModule: this.topModule,
       sourceSha256: this.sourceSha256,
-      requirements: bench?.requirements || [],
+      autoHarnessProtocol: this.autoHarness?.protocol || null,
+      requirements: this.autoHarness?.requirements || bench?.requirements || [],
       activeContract: this.activeContract
         ? {
             source: this.activeContract.source,
@@ -603,6 +879,10 @@ export class StudioController {
       formalStatus: this.formalResult?.status || "NOT RUN",
       failingCycle: this.formalResult?.failingCycle ?? -1,
       equivalenceStatus: this.equivResult?.status || "NOT RUN",
+      coverStatus: this.coverResult?.status || "NOT RUN",
+      coveragePercent: this.coverResult?.coveragePercent ?? null,
+      mutationStatus: this.mutationResult?.status || "NOT RUN",
+      mutationScorePercent: this.mutationResult?.mutationScorePercent ?? null,
       sealedPassportId: this.sealedPassport?.passport_id || null,
       sealedGateVerdict: this.sealedPassport?.review?.gate_verdict || null,
       peers: PEER_ORIGINS,

@@ -13,12 +13,22 @@ function escapeHtml(text) {
 
 function statusTag(status) {
   const s = status || "NOT RUN";
-  const cls = s === "PASS" || s === "ACCEPTED" || s === "READY_FOR_INTEGRATOR" || s === "PINNED" || s === "ALLOWED"
+  const cls = s === "PASS" || s === "ACCEPTED" || s === "READY_FOR_INTEGRATOR" || s === "PINNED" || s === "ALLOWED" || s === "COVERED" || s === "KILLED"
     ? "tag pass"
-    : s === "FAIL" || s === "VACUOUS_FAIL" || s === "REJECTED" || s === "ERROR" || s === "BLOCKED" || s === "QUARANTINED" || s.startsWith("BLOCKED")
+    : s === "FAIL" || s === "VACUOUS_FAIL" || s === "REJECTED" || s === "ERROR" || s === "BLOCKED" || s === "QUARANTINED" || s === "UNREACHABLE" || s === "SURVIVED" || s.startsWith("BLOCKED")
       ? "tag fail"
       : "tag warn";
   return `<span class="${cls}">${escapeHtml(s)}</span>`;
+}
+
+function triggerDownload(filename, content, mime = "text/plain;charset=utf-8") {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 const ctrl = new StudioController({ onChange: render });
@@ -26,6 +36,7 @@ globalThis.__OPENVERIFF_STUDIO__ = ctrl;
 
 let rightTab = "waveform";
 let bottomTab = "rtm";
+let ciArtifactTab = "pr";
 
 function setRightTab(id) {
   rightTab = id;
@@ -45,6 +56,25 @@ function setBottomTab(id) {
   document.querySelectorAll(".bpnl").forEach((p) => {
     p.hidden = p.dataset.bpnl !== id;
   });
+}
+
+function setCiArtifactTab(id) {
+  ciArtifactTab = id;
+  document.querySelectorAll(".ctab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.ctab === id);
+  });
+  renderCiArtifacts(ctrl);
+}
+
+function renderCiArtifacts(state) {
+  const preview = document.querySelector("#ci-artifact-preview");
+  if (!preview) return;
+  const artifacts = state.getCiArtifactsAction();
+  if (ciArtifactTab === "yaml") preview.textContent = artifacts.configYaml;
+  else if (ciArtifactTab === "gh") preview.textContent = artifacts.workflowYaml;
+  else if (ciArtifactTab === "rtm") preview.textContent = artifacts.rtmCsv;
+  else if (ciArtifactTab === "harness") preview.textContent = artifacts.harnessVerilog || "Click Auto-Harness to synthesize a formal property & cover wrapper.";
+  else preview.textContent = artifacts.prSummaryMarkdown;
 }
 
 function updateCursorPosition(textarea) {
@@ -141,17 +171,106 @@ function render(state) {
     if (state.lintResult) {
       lintBar.innerHTML = `${statusTag(state.lintResult.status)} <span class="mono muted">CELLS ${state.lintResult.stats.numCells} · WIRES ${state.lintResult.stats.numWires} · PORTS ${state.lintResult.stats.numPorts} · PROBLEMS ${state.lintResult.checkProblems} · ${state.lintResult.durationMs}ms</span>`;
     } else {
-      lintBar.innerHTML = `${statusTag("NOT RUN")} <span class="mono muted">Click Lint/Elaborate (Ctrl+Shift+L) to synthesize RTLIL netlist</span>`;
+      lintBar.innerHTML = `${statusTag("NOT RUN")} <span class="mono muted">Click Lint (Ctrl+Shift+L) to synthesize RTLIL netlist</span>`;
     }
   }
   if (schematicSlot) {
     schematicSlot.innerHTML = state.lintResult?.netlistJson
       ? renderSchematicSvg(state.lintResult.netlistJson, state.topModule, { selectedKind: state.selectedCellId })
-      : `<div class="empty-trace">Run Lint/Elaborate to generate synthesized cell netlist SVG.</div>`;
+      : `<div class="empty-trace">Run Lint to generate synthesized cell netlist SVG.</div>`;
   }
   if (cellInspector) {
     cellInspector.textContent = state.selectedCellInfo || "Click any synthesized cell block in the schematic to inspect its Yosys cell types.";
   }
+
+  const ciMetrics = document.querySelector("#ci-metrics-strip");
+  const ciCoverBadge = document.querySelector("#ci-cover-badge");
+  const ciCoverTable = document.querySelector("#ci-cover-table");
+  const ciMutBadge = document.querySelector("#ci-mut-badge");
+  const ciMutTable = document.querySelector("#ci-mut-table");
+  const ciArtifacts = state.getCiArtifactsAction();
+
+  if (ciMetrics) {
+    const covPct = state.coverResult ? state.coverResult.coveragePercent : 0;
+    const mutPct = state.mutationResult ? state.mutationResult.mutationScorePercent : 0;
+    const covLabel = state.coverResult ? `${state.coverResult.coveredPoints}/${state.coverResult.totalPoints} (${covPct}%)` : "NOT RUN";
+    const mutLabel = state.mutationResult ? `${state.mutationResult.killedMutants}/${state.mutationResult.totalMutants} (${mutPct}%)` : "NOT RUN";
+    const harnessLabel = state.autoHarness ? `${state.autoHarness.protocol} (${state.autoHarness.portsCount}p)` : "spec/manual";
+
+    ciMetrics.innerHTML = `
+      <div class="ci-metric">
+        <span class="ci-metric-label">PR CI GATE</span>
+        <div class="ci-metric-val">${statusTag(ciArtifacts.gatePassed ? "PASS" : "BLOCKED")}</div>
+      </div>
+      <div class="ci-metric">
+        <span class="ci-metric-label">AUTO-HARNESS</span>
+        <div class="ci-metric-val mono">${escapeHtml(harnessLabel)}</div>
+      </div>
+      <div class="ci-metric">
+        <span class="ci-metric-label">COVER CLOSURE</span>
+        <div class="ci-metric-val mono">${escapeHtml(covLabel)}</div>
+        <div class="ci-meter"><div class="ci-meter-fill ${covPct === 100 && state.coverResult ? "ok" : ""}" style="width:${covPct}%"></div></div>
+      </div>
+      <div class="ci-metric">
+        <span class="ci-metric-label">MUTATION SCORE</span>
+        <div class="ci-metric-val mono">${escapeHtml(mutLabel)}</div>
+        <div class="ci-meter"><div class="ci-meter-fill ${mutPct === 100 && state.mutationResult ? "ok" : ""}" style="width:${mutPct}%"></div></div>
+      </div>
+    `;
+  }
+
+  if (ciCoverBadge && ciCoverTable) {
+    if (state.coverResult && state.coverResult.points.length > 0) {
+      ciCoverBadge.innerHTML = `${statusTag(state.coverResult.status)} <span class="mono muted">${state.coverResult.coveredPoints}/${state.coverResult.totalPoints} (${state.coverResult.coveragePercent}%) · ${state.coverResult.durationMs}ms</span>`;
+      ciCoverTable.innerHTML = `
+        <table class="rtm-table">
+          <thead><tr><th>CVR ID</th><th>Signal</th><th>Witness Target</th><th>Status</th><th>Time</th></tr></thead>
+          <tbody>
+            ${state.coverResult.points.map((p) => `
+              <tr>
+                <td class="mono">${escapeHtml(p.id)}</td>
+                <td class="mono">${escapeHtml(p.signal)}</td>
+                <td class="muted">${escapeHtml(p.description)}</td>
+                <td>${statusTag(p.status)}</td>
+                <td class="mono muted">${p.durationMs}ms</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    } else {
+      ciCoverBadge.innerHTML = statusTag("NOT RUN");
+      ciCoverTable.innerHTML = `<div class="empty-trace">Click <strong>Cover Closure</strong> or <strong>Run Full PR Gate</strong> to prove reachability of all functional cover points via @yowasp/yosys.</div>`;
+    }
+  }
+
+  if (ciMutBadge && ciMutTable) {
+    if (state.mutationResult && state.mutationResult.results.length > 0) {
+      ciMutBadge.innerHTML = `${statusTag(state.mutationResult.status)} <span class="mono muted">${state.mutationResult.killedMutants}/${state.mutationResult.totalMutants} killed (${state.mutationResult.mutationScorePercent}%) · ${state.mutationResult.durationMs}ms</span>`;
+      ciMutTable.innerHTML = `
+        <table class="rtm-table">
+          <thead><tr><th>Mutant ID</th><th>Line</th><th>Injected Fault</th><th>Outcome</th><th>Solver</th><th>Time</th></tr></thead>
+          <tbody>
+            ${state.mutationResult.results.map((r) => `
+              <tr>
+                <td class="mono">${escapeHtml(r.id)}</td>
+                <td class="mono muted">L${r.line}</td>
+                <td class="muted">${escapeHtml(r.description)}</td>
+                <td>${statusTag(r.outcome)}</td>
+                <td class="mono muted">${escapeHtml(r.solverStatus)}</td>
+                <td class="mono muted">${r.durationMs}ms</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    } else {
+      ciMutBadge.innerHTML = statusTag("NOT RUN");
+      ciMutTable.innerHTML = `<div class="empty-trace">Click <strong>Mutation Score</strong> to inject deterministic RTL faults and verify that formal properties catch every mutant.</div>`;
+    }
+  }
+
+  renderCiArtifacts(state);
 
   const diffBox = document.querySelector("#diff-viewer");
   if (diffBox) {
@@ -221,26 +340,47 @@ function render(state) {
 
   const reqTable = document.querySelector("#req-table-body");
   if (reqTable && bench) {
-    const formalStatus = bench.mode === "equivalence"
+    const reqs = state.autoHarness?.requirements || bench.requirements;
+    const isEquiv = bench.mode === "equivalence" && !state.autoHarness;
+    const formalStatus = isEquiv
       ? (state.equivResult?.status || "NOT RUN")
       : (state.formalResult?.status || "NOT RUN");
-    const vacStatus = state.formalResult?.vacuity?.status || (bench.mode === "equivalence" ? "PASS" : "NOT RUN");
+    const vacStatus = state.formalResult?.vacuity?.status || (isEquiv ? "PASS" : "NOT RUN");
     const dur = state.formalResult?.durationMs ?? state.equivResult?.durationMs ?? null;
-    reqTable.innerHTML = bench.requirements.map((r) => `
+    const rows = reqs.map((r) => `
       <tr>
         <td class="mono">${escapeHtml(r.id)}</td>
         <td><strong>${escapeHtml(r.title)}</strong> — <span class="muted">${escapeHtml(r.plainText)}</span></td>
-        <td class="mono">${bench.mode === "equivalence" ? "equiv_simple/induct" : "sat -seq 8 -prove"}</td>
+        <td class="mono">${isEquiv ? "equiv_simple/induct" : "sat -seq 8 -prove"}</td>
         <td>${statusTag(vacStatus)}</td>
         <td>${statusTag(formalStatus)}</td>
         <td class="mono muted">${dur !== null ? `${dur}ms` : "—"}</td>
       </tr>
-    `).join("");
+    `);
+    rows.push(`
+      <tr>
+        <td class="mono">REQ-QUAL-COVER</td>
+        <td><strong>Functional Cover Closure</strong> — <span class="muted">Reachability witnesses across synthesized cover points</span></td>
+        <td class="mono">yosys_cover_closure</td>
+        <td>${statusTag(state.coverResult ? "PASS" : "NOT RUN")}</td>
+        <td>${statusTag(state.coverResult?.status || "NOT RUN")}</td>
+        <td class="mono muted">${state.coverResult ? `${state.coverResult.coveragePercent}% · ${state.coverResult.durationMs}ms` : "—"}</td>
+      </tr>
+      <tr>
+        <td class="mono">REQ-QUAL-MUTATION</td>
+        <td><strong>Formal Mutation Qualification</strong> — <span class="muted">Deterministic RTL fault injection kill score</span></td>
+        <td class="mono">yosys_formal_mutation</td>
+        <td>${statusTag(state.mutationResult ? "PASS" : "NOT RUN")}</td>
+        <td>${statusTag(state.mutationResult?.status || "NOT RUN")}</td>
+        <td class="mono muted">${state.mutationResult ? `${state.mutationResult.mutationScorePercent}% · ${state.mutationResult.durationMs}ms` : "—"}</td>
+      </tr>
+    `);
+    reqTable.innerHTML = rows.join("");
   }
 
   const rawLogEl = document.querySelector("#raw-solver-log");
   if (rawLogEl) {
-    rawLogEl.textContent = state.formalResult?.rawLog || state.equivResult?.rawLog || state.lintResult?.rawLog || "yosys> ready (run lint, formal SAT, or equivalence check)";
+    rawLogEl.textContent = state.formalResult?.rawLog || state.equivResult?.rawLog || state.lintResult?.rawLog || "yosys> ready (run lint, auto-harness, formal SAT, cover closure, or mutation score)";
   }
 
   const egressLogEl = document.querySelector("#egress-log");
@@ -261,6 +401,9 @@ function wireEvents() {
   });
   document.querySelectorAll(".btab-btn").forEach((btn) => {
     btn.addEventListener("click", () => setBottomTab(btn.dataset.btab));
+  });
+  document.querySelectorAll(".ctab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setCiArtifactTab(btn.dataset.ctab));
   });
 
   const benchSelect = document.querySelector("#benchmark-select");
@@ -338,10 +481,27 @@ function wireEvents() {
   const runPrimaryCheck = async () => {
     const bench = getBenchmark(ctrl.activeBenchmarkId);
     setRightTab("waveform");
-    if (bench?.mode === "equivalence") {
+    if (bench?.mode === "equivalence" && !ctrl.autoHarness) {
       await ctrl.runEquivalenceAction();
     } else {
       await ctrl.runFormalAction({ useRogueHarness: false });
+    }
+  };
+
+  const runFullPrGate = async () => {
+    setRightTab("ci");
+    const bench = getBenchmark(ctrl.activeBenchmarkId);
+    await ctrl.runLintAction();
+    if (bench?.mode === "equivalence") {
+      await ctrl.runEquivalenceAction();
+      await ctrl.runMutationAction();
+    } else {
+      await ctrl.autoGenerateHarnessAction();
+      await ctrl.runFormalAction({ useRogueHarness: false });
+      await ctrl.runCoverClosureAction();
+      if (ctrl.formalResult?.status === "PASS") {
+        await ctrl.runMutationAction();
+      }
     }
   };
 
@@ -349,7 +509,20 @@ function wireEvents() {
     await ctrl.runLintAction();
     setRightTab("schematic");
   });
+  document.querySelector("#btn-auto-harness")?.addEventListener("click", async () => {
+    await ctrl.autoGenerateHarnessAction();
+    setRightTab("ci");
+    setCiArtifactTab("harness");
+  });
   document.querySelector("#btn-formal")?.addEventListener("click", runPrimaryCheck);
+  document.querySelector("#btn-cover")?.addEventListener("click", async () => {
+    setRightTab("ci");
+    await ctrl.runCoverClosureAction();
+  });
+  document.querySelector("#btn-mutation")?.addEventListener("click", async () => {
+    setRightTab("ci");
+    await ctrl.runMutationAction();
+  });
   document.querySelector("#btn-equiv")?.addEventListener("click", async () => {
     setRightTab("waveform");
     await ctrl.runEquivalenceAction();
@@ -357,6 +530,22 @@ function wireEvents() {
   document.querySelector("#btn-vacuity-trap")?.addEventListener("click", async () => {
     setRightTab("waveform");
     await ctrl.runFormalAction({ useRogueHarness: true });
+  });
+
+  document.querySelector("#btn-ci-run-all")?.addEventListener("click", runFullPrGate);
+  document.querySelector("#btn-ci-cover")?.addEventListener("click", () => ctrl.runCoverClosureAction());
+  document.querySelector("#btn-ci-mut")?.addEventListener("click", () => ctrl.runMutationAction());
+  document.querySelector("#btn-dl-config")?.addEventListener("click", () => {
+    triggerDownload("openveriff.yml", ctrl.getCiArtifactsAction().configYaml, "text/yaml;charset=utf-8");
+  });
+  document.querySelector("#btn-dl-workflow")?.addEventListener("click", () => {
+    triggerDownload("openveriff-ci.yml", ctrl.getCiArtifactsAction().workflowYaml, "text/yaml;charset=utf-8");
+  });
+  document.querySelector("#btn-dl-rtm")?.addEventListener("click", () => {
+    triggerDownload(`${ctrl.topModule}-rtm-matrix.csv`, ctrl.getCiArtifactsAction().rtmCsv, "text/csv;charset=utf-8");
+  });
+  document.querySelector("#btn-copy-pr")?.addEventListener("click", async () => {
+    await navigator.clipboard?.writeText(ctrl.getCiArtifactsAction().prSummaryMarkdown);
   });
 
   document.querySelector("#btn-fetch-openip")?.addEventListener("click", () => ctrl.fetchPeerContract("openip"));
@@ -406,13 +595,7 @@ function wireEvents() {
   document.querySelector("#btn-download-passport")?.addEventListener("click", () => {
     if (!ctrl.sealedPassport) return;
     const shown = ctrl.tamperedMode ? tamperPassportOneByte(ctrl.sealedPassport) : ctrl.sealedPassport;
-    const blob = new Blob([JSON.stringify(shown, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${shown.passport_id}.openveriff-passport.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerDownload(`${shown.passport_id}.openveriff-passport.json`, JSON.stringify(shown, null, 2), "application/json");
   });
   document.querySelector("#btn-copy-passport")?.addEventListener("click", async () => {
     if (!ctrl.sealedPassport) return;

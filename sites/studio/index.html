@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OpenVeriff Workbench — Formal RTL Verification IDE</title>
+  <title>OpenVeriff Workbench — Formal RTL Verification &amp; Hardware CI IDE</title>
 </head>
 <body>
   <div class="ide-root">
@@ -19,10 +19,13 @@
           <option value="buggy">rev: buggy</option>
           <option value="fixed">rev: fixed</option>
         </select>
-        <button id="btn-lint" class="btn" type="button" title="Ctrl+Shift+L">Lint &amp; Elaborate</button>
-        <button id="btn-formal" class="btn run" type="button" title="Ctrl+Enter">Run Formal SAT</button>
-        <button id="btn-equiv" class="btn" type="button">Equiv Check</button>
-        <button id="btn-vacuity-trap" class="btn danger" type="button">Test assume(0)</button>
+        <button id="btn-lint" class="btn" type="button" title="Ctrl+Shift+L">Lint</button>
+        <button id="btn-auto-harness" class="btn" type="button" title="Synthesize formal properties &amp; cover points from Verilog ports">Auto-Harness</button>
+        <button id="btn-formal" class="btn run" type="button" title="Ctrl+Enter">Formal SAT</button>
+        <button id="btn-cover" class="btn" type="button" title="Prove functional cover reachability witnesses">Cover Closure</button>
+        <button id="btn-mutation" class="btn" type="button" title="Inject RTL faults to score assertion kill rate">Mutation Score</button>
+        <button id="btn-equiv" class="btn" type="button">Equiv</button>
+        <button id="btn-vacuity-trap" class="btn danger" type="button">assume(0)</button>
       </div>
       <div class="toolbar-group">
         <span id="egress-pill" class="egress-ind">EGRESS 0 B</span>
@@ -49,6 +52,7 @@
           <nav class="tab-strip" aria-label="Inspector Panes">
             <button class="rtab-btn active" data-rtab="waveform" type="button">Waveform</button>
             <button class="rtab-btn" data-rtab="schematic" type="button">Schematic</button>
+            <button class="rtab-btn" data-rtab="ci" type="button">CI / PR Gate</button>
             <button class="rtab-btn" data-rtab="diff" type="button">Diff</button>
             <button class="rtab-btn" data-rtab="federation" type="button">Federation</button>
             <button class="rtab-btn" data-rtab="passport" type="button">Passport</button>
@@ -80,6 +84,53 @@
           </div>
           <div id="schematic-slot" class="svg-viewport"></div>
           <div id="cell-inspector" class="inspector-strip">Click any synthesized cell block to inspect its Yosys cell types.</div>
+        </div>
+
+        <div class="rpnl" data-rpnl="ci" hidden>
+          <div class="subbar">
+            <div class="toolbar-group">
+              <button id="btn-ci-run-all" class="btn run sm" type="button">Run Full PR Gate</button>
+              <button id="btn-ci-cover" class="btn sm" type="button">Run Cover</button>
+              <button id="btn-ci-mut" class="btn sm" type="button">Run Mutation</button>
+            </div>
+            <div class="toolbar-group">
+              <button id="btn-dl-config" class="btn sm" type="button">openveriff.yml</button>
+              <button id="btn-dl-workflow" class="btn sm" type="button">GH Action</button>
+              <button id="btn-dl-rtm" class="btn sm" type="button">RTM CSV</button>
+              <button id="btn-copy-pr" class="btn sm primary" type="button">Copy PR Summary</button>
+            </div>
+          </div>
+
+          <div id="ci-metrics-strip" class="ci-metrics-grid"></div>
+
+          <div class="ci-section">
+            <div class="ci-section-head">
+              <span class="mono"><strong>FUNCTIONAL COVER CLOSURE (SAT WITNESS REACHABILITY)</strong></span>
+              <span id="ci-cover-badge" class="mono muted">NOT RUN</span>
+            </div>
+            <div id="ci-cover-table"></div>
+          </div>
+
+          <div class="ci-section">
+            <div class="ci-section-head">
+              <span class="mono"><strong>FORMAL MUTATION QUALIFICATION (RTL FAULT INJECTION)</strong></span>
+              <span id="ci-mut-badge" class="mono muted">NOT RUN</span>
+            </div>
+            <div id="ci-mut-table"></div>
+          </div>
+
+          <div class="ci-section">
+            <div class="ci-section-head">
+              <div class="tab-strip">
+                <button class="ctab-btn active" data-ctab="pr" type="button">pr-summary.md</button>
+                <button class="ctab-btn" data-ctab="yaml" type="button">openveriff.yml</button>
+                <button class="ctab-btn" data-ctab="gh" type="button">openveriff-ci.yml</button>
+                <button class="ctab-btn" data-ctab="rtm" type="button">rtm-matrix.csv</button>
+                <button class="ctab-btn" data-ctab="harness" type="button">auto-harness.v</button>
+              </div>
+            </div>
+            <pre id="ci-artifact-preview" class="console-pre ci-artifact-pre"></pre>
+          </div>
         </div>
 
         <div class="rpnl" data-rpnl="diff" hidden>
