@@ -80,10 +80,14 @@
       "get_workspace_state",
       "list_benchmarks",
       "load_benchmark",
+      "generate_formal_harness",
       "run_structural_lint",
       "run_formal_verification",
+      "run_cover_closure",
+      "run_mutation_analysis",
       "run_equivalence_check",
       "inspect_rtl_diff",
+      "export_ci_config",
       "verify_passport_bundle",
       "seal_verification_passport"
     ]

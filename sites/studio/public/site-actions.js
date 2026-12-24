@@ -11,7 +11,7 @@ function getController() {
 export function registerActions(actions) {
   actions.register({
     name: "get_workspace_state",
-    description: "Read the active RTL benchmark, revision SHA-256, latest lint/formal/equivalence verdicts, vacuity status, 0-byte RTL egress meter, peer links, and sealed passport status. Changes nothing.",
+    description: "Read the active RTL benchmark, revision SHA-256, latest lint/formal/equivalence/cover/mutation verdicts, vacuity status, 0-byte RTL egress meter, peer links, and sealed passport status. Changes nothing.",
     effect: "read",
     availability: "local-only",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -65,6 +65,19 @@ export function registerActions(actions) {
   });
 
   actions.register({
+    name: "generate_formal_harness",
+    description: "Analyze the active Verilog RTL module ports locally and auto-synthesize a formal property wrapper with safety assertions and functional cover points.",
+    effect: "write",
+    availability: "local-only",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    execute() {
+      const ctrl = getController();
+      if (!ctrl) return { ok: false, reason: "Studio workbench is still initializing." };
+      return ctrl.autoGenerateHarnessAction();
+    },
+  });
+
+  actions.register({
     name: "run_structural_lint",
     description: "Run local WebAssembly @yowasp/yosys elaboration, structural lint (check), and SVG schematic generation on the active RTL with 0 bytes egress.",
     effect: "read",
@@ -97,6 +110,32 @@ export function registerActions(actions) {
   });
 
   actions.register({
+    name: "run_cover_closure",
+    description: "Run local WebAssembly @yowasp/yosys functional cover closure across synthesized cover points to prove reachability witnesses and compute cover percentage.",
+    effect: "read",
+    availability: "local-only",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    execute() {
+      const ctrl = getController();
+      if (!ctrl) return { ok: false, reason: "Studio workbench is still initializing." };
+      return ctrl.runCoverClosureAction();
+    },
+  });
+
+  actions.register({
+    name: "run_mutation_analysis",
+    description: "Run local WebAssembly @yowasp/yosys formal mutation qualification by injecting deterministic RTL faults to score assertion kill rate.",
+    effect: "read",
+    availability: "local-only",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    execute() {
+      const ctrl = getController();
+      if (!ctrl) return { ok: false, reason: "Studio workbench is still initializing." };
+      return ctrl.runMutationAction();
+    },
+  });
+
+  actions.register({
     name: "run_equivalence_check",
     description: "Run local WebAssembly @yowasp/yosys formal Logic Equivalence Checking (equiv_make, equiv_simple, equiv_induct) comparing active RTL against golden RTL.",
     effect: "read",
@@ -119,6 +158,19 @@ export function registerActions(actions) {
       const ctrl = getController();
       if (!ctrl) return { ok: false, reason: "Studio workbench is still initializing." };
       return ctrl.inspectDiffAction();
+    },
+  });
+
+  actions.register({
+    name: "export_ci_config",
+    description: "Generate live declarative openveriff.yml, GitHub Actions workflow YAML, GitHub PR Markdown check summary, and DO-254/ISO 26262 RTM CSV for the active module.",
+    effect: "read",
+    availability: "local-only",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    execute() {
+      const ctrl = getController();
+      if (!ctrl) return { ok: false, reason: "Studio workbench is still initializing." };
+      return ctrl.getCiArtifactsAction();
     },
   });
 
