@@ -1,3 +1,5 @@
+import { runCoverClosure } from "./cover-engine.js";
+import { runMutationQualification } from "./mutation-engine.js";
 import {
   elaborateAndLint,
   runEquivalenceCheck,
@@ -10,12 +12,14 @@ const DIRECT_HANDLERS = {
   runVacuityGuard,
   runFormalCheck,
   runEquivalenceCheck,
+  runCoverClosure,
+  runMutationQualification,
 };
 
 export class FormalWorkerClient {
   constructor(options = {}) {
     this.workerFactory = options.workerFactory || null;
-    this.timeoutMs = options.timeoutMs || 25000;
+    this.timeoutMs = options.timeoutMs || 35000;
     this.maxRunsPerWorker = options.maxRunsPerWorker || 20;
     this.worker = null;
     this.runCount = 0;
@@ -108,5 +112,13 @@ export class FormalWorkerClient {
 
   runEquivalenceCheck(payload) {
     return this.invoke("runEquivalenceCheck", payload);
+  }
+
+  runCoverClosure(payload) {
+    return this.invoke("runCoverClosure", payload);
+  }
+
+  runMutationQualification(payload) {
+    return this.invoke("runMutationQualification", payload);
   }
 }

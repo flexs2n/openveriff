@@ -1,3 +1,5 @@
+import { runCoverClosure } from "./cover-engine.js";
+import { runMutationQualification } from "./mutation-engine.js";
 import {
   elaborateAndLint,
   runEquivalenceCheck,
@@ -10,6 +12,8 @@ const HANDLERS = {
   runVacuityGuard,
   runFormalCheck,
   runEquivalenceCheck,
+  runCoverClosure,
+  runMutationQualification,
 };
 
 self.addEventListener("message", async (event) => {
