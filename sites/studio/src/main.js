@@ -1,6 +1,7 @@
 import "@openveriff/verification-passport/badge";
-import { getBenchmark, tamperPassportOneByte } from "./deps-bridge.js";
+import { getBenchmark, renderSchematicSvg, renderWaveformSvg, tamperPassportOneByte } from "./deps-bridge.js";
 import { PEER_ORIGINS, StudioController } from "./studio-controller.js";
+import { buildLineNumbersHtml, highlightVerilogHtml } from "./verilog-highlight.js";
 import "./styles.css";
 
 function escapeHtml(text) {
@@ -10,149 +11,146 @@ function escapeHtml(text) {
     .replaceAll(">", "&gt;");
 }
 
-function statusPill(status) {
+function statusTag(status) {
   const s = status || "NOT RUN";
-  const cls = s === "PASS" || s === "ACCEPTED" || s === "READY_FOR_INTEGRATOR"
-    ? "pill pass"
-    : s === "FAIL" || s === "VACUOUS_FAIL" || s === "REJECTED" || s === "ERROR" || s.startsWith("BLOCKED")
-      ? "pill fail"
-      : "pill warn";
+  const cls = s === "PASS" || s === "ACCEPTED" || s === "READY_FOR_INTEGRATOR" || s === "PINNED" || s === "ALLOWED"
+    ? "tag pass"
+    : s === "FAIL" || s === "VACUOUS_FAIL" || s === "REJECTED" || s === "ERROR" || s === "BLOCKED" || s === "QUARANTINED" || s.startsWith("BLOCKED")
+      ? "tag fail"
+      : "tag warn";
   return `<span class="${cls}">${escapeHtml(s)}</span>`;
 }
 
 const ctrl = new StudioController({ onChange: render });
 globalThis.__OPENVERIFF_STUDIO__ = ctrl;
 
-let activeTab = "design";
+let rightTab = "waveform";
+let bottomTab = "rtm";
 
-function setTab(tabId) {
-  activeTab = tabId;
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.tab === tabId);
+function setRightTab(id) {
+  rightTab = id;
+  document.querySelectorAll(".rtab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.rtab === id);
   });
-  document.querySelectorAll(".tab-panel").forEach((panel) => {
-    panel.hidden = panel.dataset.panel !== tabId;
+  document.querySelectorAll(".rpnl").forEach((p) => {
+    p.hidden = p.dataset.rpnl !== id;
   });
+}
+
+function setBottomTab(id) {
+  bottomTab = id;
+  document.querySelectorAll(".btab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.btab === id);
+  });
+  document.querySelectorAll(".bpnl").forEach((p) => {
+    p.hidden = p.dataset.bpnl !== id;
+  });
+}
+
+function updateCursorPosition(textarea) {
+  const pos = textarea.selectionStart || 0;
+  const before = textarea.value.slice(0, pos);
+  const lines = before.split("\n");
+  const ln = lines.length;
+  const col = lines[lines.length - 1].length + 1;
+  const el = document.querySelector("#sb-cursor");
+  if (el) el.textContent = `Ln ${ln}, Col ${col}`;
 }
 
 function render(state) {
   const bench = getBenchmark(state.activeBenchmarkId);
+  const faultLines = state.getFaultLineNumbers();
 
-  const busyBanner = document.querySelector("#busy-banner");
-  if (busyBanner) {
-    busyBanner.hidden = !state.busy;
-    busyBanner.textContent = state.busyLabel || "Running WebAssembly formal solver...";
+  const busyEl = document.querySelector("#sb-engine");
+  if (busyEl) {
+    busyEl.textContent = state.busy ? state.busyLabel : "@yowasp/yosys 0.50-wasm · IDLE";
+    busyEl.classList.toggle("is-busy", state.busy);
   }
 
-  const hashEl = document.querySelector("#source-sha");
-  if (hashEl) hashEl.textContent = state.sourceSha256;
-
-  const egressEl = document.querySelector("#egress-pill");
-  if (egressEl) egressEl.textContent = `RTL Egress: ${state.egressBytesRtl} bytes`;
+  const shaShort = state.sourceSha256 ? state.sourceSha256.slice(0, 19) : "sha256:...";
+  const sbFile = document.querySelector("#sb-file");
+  if (sbFile) sbFile.textContent = `${state.topModule}.v (${state.activeVariant})`;
+  const sbSha = document.querySelector("#sb-sha");
+  if (sbSha) sbSha.textContent = shaShort;
+  const sbEgress = document.querySelector("#sb-egress");
+  if (sbEgress) sbEgress.textContent = `RTL EGRESS: ${state.egressBytesRtl} B`;
+  const topEgress = document.querySelector("#egress-pill");
+  if (topEgress) topEgress.textContent = `EGRESS ${state.egressBytesRtl} B`;
 
   const editor = document.querySelector("#rtl-editor");
+  const gutter = document.querySelector("#code-gutter");
+  const highlightLayer = document.querySelector("#code-highlight");
   if (editor && document.activeElement !== editor) {
     editor.value = state.rtlSource;
   }
+  if (gutter) gutter.innerHTML = buildLineNumbersHtml(state.rtlSource, faultLines);
+  if (highlightLayer) highlightLayer.innerHTML = highlightVerilogHtml(state.rtlSource, faultLines);
 
   const topInput = document.querySelector("#top-module-input");
   if (topInput && document.activeElement !== topInput) {
     topInput.value = state.topModule;
   }
 
-  const lintBox = document.querySelector("#lint-summary");
-  if (lintBox) {
-    if (state.lintResult) {
-      lintBox.innerHTML = `
-        <div class="metric-row">
-          ${statusPill(state.lintResult.status)}
-          <span class="mono">Cells: ${state.lintResult.stats.numCells} · Wires: ${state.lintResult.stats.numWires} · Ports: ${state.lintResult.stats.numPorts} · ${state.lintResult.durationMs}ms</span>
-        </div>
-      `;
-    } else {
-      lintBox.innerHTML = `<div class="metric-row">${statusPill("NOT RUN")} <span class="muted">Click Elaborate &amp; Render Schematic to compile RTL in WebAssembly.</span></div>`;
-    }
-  }
-
-  const schematicSlot = document.querySelector("#schematic-slot");
-  if (schematicSlot) {
-    schematicSlot.innerHTML = state.lintResult?.schematicSvg || `<p class="muted mono">Run Elaborate &amp; Lint to synthesize and render the live SVG schematic.</p>`;
-  }
-
-  const contractBox = document.querySelector("#active-contract-card");
-  if (contractBox && state.activeContract) {
-    const c = state.activeContract;
-    contractBox.innerHTML = `
-      <div class="card-head">
-        <h3>${escapeHtml(c.id)} (${escapeHtml(c.source)})</h3>
-        ${c.quarantined ? statusPill("QUARANTINED") : statusPill("PINNED")}
-      </div>
-      <p class="mono digest">Contract SHA-256: ${escapeHtml(c.contract_sha256 || "n/a")}</p>
-      <p class="mono digest">Harness SHA-256: ${escapeHtml(c.harness_sha256 || "n/a")}</p>
-      ${c.threats?.length ? `<p class="threat-banner">Blocked Threats: ${escapeHtml(c.threats.join(", "))}</p>` : ""}
-      ${c.errata?.length ? `<p class="muted">Sanitized Errata: ${escapeHtml(c.errata.map((e) => e.summary).join(" | "))}</p>` : ""}
-    `;
-  }
-
-  const egressLogEl = document.querySelector("#egress-log");
-  if (egressLogEl) {
-    egressLogEl.innerHTML = state.egressLog.length
-      ? state.egressLog.slice(0, 6).map((item) => `<li>${item.allowed ? statusPill("ALLOWED") : statusPill("BLOCKED")} <span class="mono">${escapeHtml(item.targetOrigin)}</span> — ${escapeHtml(item.queryText)} <strong>(${item.rtlEgressBytes} B RTL)</strong></li>`).join("")
-      : `<li class="muted">No outbound peer calls yet. 0 bytes of RTL transmitted.</li>`;
-  }
-
-  const reqTable = document.querySelector("#req-table-body");
-  if (reqTable && bench) {
-    const formalStatus = bench.mode === "equivalence"
-      ? (state.equivResult?.status || "NOT RUN")
-      : (state.formalResult?.status || "NOT RUN");
-    const vacStatus = state.formalResult?.vacuity?.status || (bench.mode === "equivalence" ? "PASS" : "NOT RUN");
-    reqTable.innerHTML = bench.requirements.map((r) => `
-      <tr>
-        <td class="mono">${escapeHtml(r.id)}</td>
-        <td><strong>${escapeHtml(r.title)}</strong><br><span class="muted">${escapeHtml(r.plainText)}</span></td>
-        <td class="mono">${bench.mode === "equivalence" ? "yosys equiv_simple/induct" : "yosys sat BMC + vacuity"}</td>
-        <td>${statusPill(vacStatus)}</td>
-        <td>${statusPill(formalStatus)}</td>
-      </tr>
-    `).join("");
-  }
-
-  const formalBox = document.querySelector("#formal-verdict-box");
-  if (formalBox) {
+  const waveMeta = document.querySelector("#wave-meta");
+  const waveformSlot = document.querySelector("#waveform-slot");
+  if (waveMeta) {
     if (state.formalResult) {
       const f = state.formalResult;
-      formalBox.innerHTML = `
-        <div class="metric-row">
-          <span>Formal Verdict: ${statusPill(f.status)}</span>
-          <span>Vacuity Guard: ${statusPill(f.vacuity?.status)}</span>
-          <span class="mono">Bound: ${f.bound} cycles · ${f.durationMs}ms</span>
-        </div>
-        <p class="muted">${escapeHtml(f.vacuity?.detail || "")}</p>
-        ${f.status === "FAIL" ? `<p class="threat-banner">Counterexample found at Cycle C${f.failingCycle}. Inspect the live SVG waveform below or open the Reviewable Diff tab.</p>` : ""}
-        ${f.status === "VACUOUS_FAIL" ? `<p class="threat-banner">VACUOUS PROOF BLOCKED: Harness assumptions prevent reaching legal target state. Release gate failed closed.</p>` : ""}
+      waveMeta.innerHTML = `
+        <span>FORMAL ${statusTag(f.status)}</span>
+        <span>VACUITY ${statusTag(f.vacuity?.status)}</span>
+        <span class="mono muted">DEPTH ${f.bound} · CURSOR C${state.waveformCursor}${f.failingCycle >= 0 ? ` · FAIL C${f.failingCycle}` : ""} · ${f.durationMs}ms</span>
       `;
     } else if (state.equivResult) {
       const eq = state.equivResult;
-      formalBox.innerHTML = `
-        <div class="metric-row">
-          <span>Equivalence Verdict: ${statusPill(eq.status)}</span>
-          <span class="mono">Unproven $equiv cells: ${eq.unprovenCells} · ${eq.durationMs}ms</span>
-        </div>
+      waveMeta.innerHTML = `
+        <span>EQUIV ${statusTag(eq.status)}</span>
+        <span class="mono muted">UNPROVEN $equiv: ${eq.unprovenCells} · ${eq.durationMs}ms</span>
       `;
     } else {
-      formalBox.innerHTML = `<p class="muted">No formal or equivalence run executed for the current RTL revision yet.</p>`;
+      waveMeta.innerHTML = `<span>FORMAL ${statusTag("NOT RUN")}</span><span class="mono muted">Press Ctrl+Enter or click Formal SAT to run solver</span>`;
+    }
+  }
+  if (waveformSlot) {
+    if (state.formalResult?.parsedVcd) {
+      waveformSlot.innerHTML = renderWaveformSvg(state.formalResult.parsedVcd, {
+        failingCycle: state.formalResult.failingCycle,
+        cursorCycle: state.waveformCursor,
+        radix: state.waveformRadix,
+        zoom: state.waveformZoom,
+        filter: state.waveformFilter,
+      });
+    } else if (state.formalResult?.status === "PASS") {
+      waveformSlot.innerHTML = `<div class="empty-trace ok">PROVEN PASS across ${state.formalResult.bound} cycles · Vacuity witness confirmed (${escapeHtml(state.formalResult.vacuity?.detail || "")})</div>`;
+    } else if (state.formalResult?.status === "VACUOUS_FAIL") {
+      waveformSlot.innerHTML = `<div class="empty-trace err">VACUOUS_FAIL · ${escapeHtml(state.formalResult.vacuity?.detail || "Target state unreachable under harness assumptions.")}</div>`;
+    } else if (state.equivResult) {
+      waveformSlot.innerHTML = `<div class="empty-trace ${state.equivResult.status === "PASS" ? "ok" : "err"}">EQUIVALENCE ${escapeHtml(state.equivResult.status)} · Unproven $equiv cells: ${state.equivResult.unprovenCells}</div>`;
+    } else {
+      waveformSlot.innerHTML = `<div class="empty-trace">No counterexample VCD trace loaded. Run Formal SAT on buggy RTL to generate a cycle-accurate trace.</div>`;
     }
   }
 
-  const waveformSlot = document.querySelector("#waveform-slot");
-  if (waveformSlot) {
-    waveformSlot.innerHTML = state.formalResult?.waveformSvg || `<p class="muted mono">Run Formal Proof on a buggy RTL block to inspect a live Yosys SAT VCD counterexample waveform.</p>`;
-  }
+  const zoomLabel = document.querySelector("#wave-zoom-label");
+  if (zoomLabel) zoomLabel.textContent = `${Math.round(state.waveformZoom * 100)}%`;
 
-  const rawLogEl = document.querySelector("#raw-solver-log");
-  if (rawLogEl) {
-    rawLogEl.textContent = state.formalResult?.rawLog || state.equivResult?.rawLog || state.lintResult?.rawLog || "No solver output yet.";
+  const lintBar = document.querySelector("#lint-summary");
+  const schematicSlot = document.querySelector("#schematic-slot");
+  const cellInspector = document.querySelector("#cell-inspector");
+  if (lintBar) {
+    if (state.lintResult) {
+      lintBar.innerHTML = `${statusTag(state.lintResult.status)} <span class="mono muted">CELLS ${state.lintResult.stats.numCells} · WIRES ${state.lintResult.stats.numWires} · PORTS ${state.lintResult.stats.numPorts} · PROBLEMS ${state.lintResult.checkProblems} · ${state.lintResult.durationMs}ms</span>`;
+    } else {
+      lintBar.innerHTML = `${statusTag("NOT RUN")} <span class="mono muted">Click Lint/Elaborate (Ctrl+Shift+L) to synthesize RTLIL netlist</span>`;
+    }
+  }
+  if (schematicSlot) {
+    schematicSlot.innerHTML = state.lintResult?.netlistJson
+      ? renderSchematicSvg(state.lintResult.netlistJson, state.topModule, { selectedKind: state.selectedCellId })
+      : `<div class="empty-trace">Run Lint/Elaborate to generate synthesized cell netlist SVG.</div>`;
+  }
+  if (cellInspector) {
+    cellInspector.textContent = state.selectedCellInfo || "Click any synthesized cell block in the schematic to inspect its Yosys cell types.";
   }
 
   const diffBox = document.querySelector("#diff-viewer");
@@ -165,6 +163,24 @@ function render(state) {
         return `<div class="${cls}"><span class="ln">${h.lineLeft ?? ""}</span><span class="ln">${h.lineRight ?? ""}</span><span>${prefix}${escapeHtml(h.text)}</span></div>`;
       }).join("");
     }
+  }
+
+  const contractBox = document.querySelector("#active-contract-card");
+  if (contractBox && state.activeContract) {
+    const c = state.activeContract;
+    contractBox.innerHTML = `
+      <div class="kv-head">
+        <span class="mono"><strong>${escapeHtml(c.id)}</strong> · ${escapeHtml(c.source)}</span>
+        ${c.quarantined ? statusTag("QUARANTINED") : statusTag("PINNED")}
+      </div>
+      <div class="kv-grid mono">
+        <span class="muted">ORIGIN</span><span>${escapeHtml(c.supplier_origin)} (${escapeHtml(c.transport || "local")})</span>
+        <span class="muted">CONTRACT_SHA</span><span>${escapeHtml(c.contract_sha256 || "n/a")}</span>
+        <span class="muted">HARNESS_SHA</span><span>${escapeHtml(c.harness_sha256 || "n/a")}</span>
+      </div>
+      ${c.threats?.length ? `<div class="alert-line">QUARANTINED THREATS: ${escapeHtml(c.threats.join(", "))}</div>` : ""}
+      ${c.errata?.length ? `<div class="mono muted" style="margin-top:6px">ERRATA: ${escapeHtml(c.errata.map((e) => e.summary).join(" | "))}</div>` : ""}
+    `;
   }
 
   const passportSlot = document.querySelector("#passport-output");
@@ -183,30 +199,68 @@ function render(state) {
           contract="${escapeHtml(shown.ip_contract.contract_id)}"
           digest="${escapeHtml(shown.integrity.canonical_payload_sha256)}"
         ></openveriff-passport-badge>
-        <div class="verify-summary">
-          ${ver ? ver.findings.map((f) => `<div class="finding ${f.passed ? "ok" : "bad"}"><strong>${escapeHtml(f.rule)}:</strong> ${escapeHtml(f.detail)}</div>`).join("") : ""}
+        <div class="rule-rows">
+          ${ver ? ver.findings.map((f) => `<div class="rule-row ${f.passed ? "ok" : "bad"}"><span class="mono">${escapeHtml(f.rule)}</span><span>${escapeHtml(f.detail)}</span></div>`).join("") : ""}
         </div>
       `;
       passportSlot.textContent = JSON.stringify(shown, null, 2);
       if (tamperBtn) {
         tamperBtn.disabled = false;
-        tamperBtn.textContent = state.tamperedMode ? "Restore Authentic Passport" : "Run +1-Byte Tamper Test";
+        tamperBtn.textContent = state.tamperedMode ? "Restore Authentic" : "+1-Byte Tamper";
       }
       if (downloadBtn) downloadBtn.disabled = false;
       if (copyBtn) copyBtn.disabled = false;
     } else {
-      badgeSlot.innerHTML = `<p class="muted">Run verification checks and click Seal Verification Passport to sign an ECDSA P-256 Zero-RTL Passport.</p>`;
+      badgeSlot.innerHTML = `<div class="empty-trace">No passport sealed for current revision. Seal after running verification to produce ECDSA P-256 Zero-RTL evidence.</div>`;
       passportSlot.textContent = "";
       if (tamperBtn) tamperBtn.disabled = true;
       if (downloadBtn) downloadBtn.disabled = true;
       if (copyBtn) copyBtn.disabled = true;
     }
   }
+
+  const reqTable = document.querySelector("#req-table-body");
+  if (reqTable && bench) {
+    const formalStatus = bench.mode === "equivalence"
+      ? (state.equivResult?.status || "NOT RUN")
+      : (state.formalResult?.status || "NOT RUN");
+    const vacStatus = state.formalResult?.vacuity?.status || (bench.mode === "equivalence" ? "PASS" : "NOT RUN");
+    const dur = state.formalResult?.durationMs ?? state.equivResult?.durationMs ?? null;
+    reqTable.innerHTML = bench.requirements.map((r) => `
+      <tr>
+        <td class="mono">${escapeHtml(r.id)}</td>
+        <td><strong>${escapeHtml(r.title)}</strong> — <span class="muted">${escapeHtml(r.plainText)}</span></td>
+        <td class="mono">${bench.mode === "equivalence" ? "equiv_simple/induct" : "sat -seq 8 -prove"}</td>
+        <td>${statusTag(vacStatus)}</td>
+        <td>${statusTag(formalStatus)}</td>
+        <td class="mono muted">${dur !== null ? `${dur}ms` : "—"}</td>
+      </tr>
+    `).join("");
+  }
+
+  const rawLogEl = document.querySelector("#raw-solver-log");
+  if (rawLogEl) {
+    rawLogEl.textContent = state.formalResult?.rawLog || state.equivResult?.rawLog || state.lintResult?.rawLog || "yosys> ready (run lint, formal SAT, or equivalence check)";
+  }
+
+  const egressLogEl = document.querySelector("#egress-log");
+  if (egressLogEl) {
+    const rows = [
+      ...state.egressLog.map((item) => `<li><span class="mono muted">${item.at}</span> ${item.allowed ? statusTag("ALLOWED") : statusTag("BLOCKED")} <span class="mono">${escapeHtml(item.targetOrigin)}</span> ${escapeHtml(item.queryText)} <span class="mono">(${item.rtlEgressBytes}B RTL)</span></li>`),
+      ...state.quarantineLog.map((q) => `<li><span class="mono muted">${q.at}</span> ${statusTag("QUARANTINED")} <span class="mono">${escapeHtml(q.origin)}</span> [${escapeHtml(q.threats.join(", "))}]</li>`),
+    ];
+    egressLogEl.innerHTML = rows.length
+      ? rows.slice(0, 12).join("")
+      : `<li class="mono muted">0 outbound peer requests · 0 bytes proprietary RTL egress.</li>`;
+  }
 }
 
 function wireEvents() {
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => setTab(btn.dataset.tab));
+  document.querySelectorAll(".rtab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setRightTab(btn.dataset.rtab));
+  });
+  document.querySelectorAll(".btab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setBottomTab(btn.dataset.btab));
   });
 
   const benchSelect = document.querySelector("#benchmark-select");
@@ -218,81 +272,120 @@ function wireEvents() {
   }
 
   const editor = document.querySelector("#rtl-editor");
+  const gutter = document.querySelector("#code-gutter");
+  const highlightLayer = document.querySelector("#code-highlight");
   const topInput = document.querySelector("#top-module-input");
+
   if (editor) {
-    editor.addEventListener("input", () => ctrl.setCustomRtl(editor.value, topInput?.value));
+    editor.addEventListener("input", () => {
+      ctrl.setCustomRtl(editor.value, topInput?.value);
+      updateCursorPosition(editor);
+    });
+    editor.addEventListener("scroll", () => {
+      if (gutter) gutter.scrollTop = editor.scrollTop;
+      if (highlightLayer) {
+        highlightLayer.scrollTop = editor.scrollTop;
+        highlightLayer.scrollLeft = editor.scrollLeft;
+      }
+    });
+    editor.addEventListener("keyup", () => updateCursorPosition(editor));
+    editor.addEventListener("click", () => updateCursorPosition(editor));
+    editor.addEventListener("keydown", (e) => {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        editor.value = `${editor.value.slice(0, start)}  ${editor.value.slice(end)}`;
+        editor.selectionStart = editor.selectionEnd = start + 2;
+        ctrl.setCustomRtl(editor.value, topInput?.value);
+      }
+    });
   }
   if (topInput) {
     topInput.addEventListener("input", () => ctrl.setCustomRtl(editor?.value || "", topInput.value));
   }
 
+  const waveformSlot = document.querySelector("#waveform-slot");
+  if (waveformSlot) {
+    waveformSlot.addEventListener("click", (e) => {
+      const target = e.target.closest("[data-cycle]");
+      if (target) {
+        ctrl.setWaveformOption("cursor", Number.parseInt(target.dataset.cycle, 10));
+      }
+    });
+  }
+
+  const schematicSlot = document.querySelector("#schematic-slot");
+  if (schematicSlot) {
+    schematicSlot.addEventListener("click", (e) => {
+      const cell = e.target.closest("[data-cell-id]");
+      if (cell) {
+        ctrl.selectSchematicCell(cell.dataset.cellId, cell.dataset.cellInfo);
+      }
+    });
+  }
+
+  document.querySelector("#wave-zoom-in")?.addEventListener("click", () => ctrl.setWaveformOption("zoom", ctrl.waveformZoom + 0.25));
+  document.querySelector("#wave-zoom-out")?.addEventListener("click", () => ctrl.setWaveformOption("zoom", ctrl.waveformZoom - 0.25));
+  document.querySelector("#wave-radix")?.addEventListener("change", (e) => ctrl.setWaveformOption("radix", e.target.value));
+  document.querySelector("#wave-filter")?.addEventListener("input", (e) => ctrl.setWaveformOption("filter", e.target.value));
+  document.querySelector("#wave-jump-fail")?.addEventListener("click", () => {
+    if (ctrl.formalResult && ctrl.formalResult.failingCycle >= 0) {
+      ctrl.setWaveformOption("cursor", ctrl.formalResult.failingCycle);
+    }
+  });
+
+  const runPrimaryCheck = async () => {
+    const bench = getBenchmark(ctrl.activeBenchmarkId);
+    setRightTab("waveform");
+    if (bench?.mode === "equivalence") {
+      await ctrl.runEquivalenceAction();
+    } else {
+      await ctrl.runFormalAction({ useRogueHarness: false });
+    }
+  };
+
   document.querySelector("#btn-lint")?.addEventListener("click", async () => {
     await ctrl.runLintAction();
-    setTab("design");
+    setRightTab("schematic");
   });
-
-  document.querySelector("#btn-formal")?.addEventListener("click", async () => {
-    setTab("formal");
-    await ctrl.runFormalAction({ useRogueHarness: false });
-  });
-
-  document.querySelector("#btn-vacuity-trap")?.addEventListener("click", async () => {
-    setTab("formal");
-    await ctrl.runFormalAction({ useRogueHarness: true });
-  });
-
+  document.querySelector("#btn-formal")?.addEventListener("click", runPrimaryCheck);
   document.querySelector("#btn-equiv")?.addEventListener("click", async () => {
-    setTab("formal");
+    setRightTab("waveform");
     await ctrl.runEquivalenceAction();
+  });
+  document.querySelector("#btn-vacuity-trap")?.addEventListener("click", async () => {
+    setRightTab("waveform");
+    await ctrl.runFormalAction({ useRogueHarness: true });
   });
 
   document.querySelector("#btn-fetch-openip")?.addEventListener("click", () => ctrl.fetchPeerContract("openip"));
   document.querySelector("#btn-fetch-rogue")?.addEventListener("click", async () => {
     await ctrl.fetchPeerContract("roguesilicon");
     await ctrl.runFormalAction({ useRogueHarness: true });
-    setTab("federation");
+    setBottomTab("egress");
   });
-
   document.querySelector("#btn-test-egress")?.addEventListener("click", () => {
-    const sampleInput = document.querySelector("#egress-test-input")?.value || "";
-    ctrl.checkOutboundRequest(PEER_ORIGINS.openip, sampleInput);
+    const val = document.querySelector("#egress-test-input")?.value || "";
+    ctrl.checkOutboundRequest(PEER_ORIGINS.openip, val);
+    setBottomTab("egress");
   });
 
   document.querySelector("#btn-apply-fix")?.addEventListener("click", async () => {
     await ctrl.applyReviewedFix();
     if (variantSelect) variantSelect.value = "fixed";
   });
-
   document.querySelector("#btn-undo-fix")?.addEventListener("click", () => ctrl.undoRtlChange());
-
   document.querySelector("#btn-reprove")?.addEventListener("click", async () => {
-    setTab("formal");
     await ctrl.runLintAction();
-    const bench = getBenchmark(ctrl.activeBenchmarkId);
-    if (bench?.mode === "equivalence") {
-      await ctrl.runEquivalenceAction();
-    } else {
-      await ctrl.runFormalAction({ useRogueHarness: false });
-    }
-  });
-
-  document.querySelector("#btn-quick-demo")?.addEventListener("click", async () => {
-    if (benchSelect) benchSelect.value = "axi_stream_skid";
-    if (variantSelect) variantSelect.value = "buggy";
-    await ctrl.loadBenchmark("axi_stream_skid", "buggy");
-    await ctrl.runLintAction();
-    await ctrl.runFormalAction({ useRogueHarness: false });
-    setTab("formal");
+    await runPrimaryCheck();
   });
 
   document.querySelector("#btn-seal")?.addEventListener("click", async () => {
     const reviewer = document.querySelector("#reviewer-input")?.value?.trim() || "Lead DV Engineer";
     const disclosureLevel = document.querySelector("#disclosure-select")?.value || "zero_rtl_customer";
     const check = ctrl.checkSealPreconditions({ reviewer, disclosureLevel });
-    if (!check.ok) {
-      alert(check.reason);
-      return;
-    }
+    if (!check.ok) return;
     const confirmFn = globalThis.__OPENVERIFF_CONFIRM__;
     const confirmed = confirmFn
       ? await confirmFn({
@@ -306,11 +399,10 @@ function wireEvents() {
       : true;
     if (!confirmed) return;
     await ctrl.sealPassportAction({ reviewer, disclosureLevel });
-    setTab("passport");
+    setRightTab("passport");
   });
 
   document.querySelector("#btn-tamper")?.addEventListener("click", () => ctrl.toggleTamperTest());
-
   document.querySelector("#btn-download-passport")?.addEventListener("click", () => {
     if (!ctrl.sealedPassport) return;
     const shown = ctrl.tamperedMode ? tamperPassportOneByte(ctrl.sealedPassport) : ctrl.sealedPassport;
@@ -322,16 +414,26 @@ function wireEvents() {
     a.click();
     URL.revokeObjectURL(url);
   });
-
   document.querySelector("#btn-copy-passport")?.addEventListener("click", async () => {
     if (!ctrl.sealedPassport) return;
     const shown = ctrl.tamperedMode ? tamperPassportOneByte(ctrl.sealedPassport) : ctrl.sealedPassport;
     await navigator.clipboard?.writeText(JSON.stringify(shown, null, 2));
   });
+
+  window.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      runPrimaryCheck();
+    } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "l") {
+      e.preventDefault();
+      ctrl.runLintAction().then(() => setRightTab("schematic"));
+    }
+  });
 }
 
 wireEvents();
-setTab("design");
+setRightTab("waveform");
+setBottomTab("rtm");
 ctrl.init();
 
 const assistantScript = document.createElement("script");

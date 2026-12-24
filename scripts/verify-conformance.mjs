@@ -3,7 +3,7 @@ import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const AGENTIC_ROOT = path.resolve(ROOT, "../agentic-web");
-const SERVER = path.join(AGENTIC_ROOT, "skills/agentify-website/scripts/serve_site.mjs");
+const SERVER = path.join(ROOT, "scripts/serve-origin.mjs");
 const PARTNER_CHECK = path.join(AGENTIC_ROOT, "skills/agentify-website/scripts/check_partner.mjs");
 const CONFORMANCE_CHECK = path.join(AGENTIC_ROOT, "conformance/check_site.mjs");
 

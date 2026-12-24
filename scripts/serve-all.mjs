@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const SERVER = path.resolve(ROOT, "../agentic-web/skills/agentify-website/scripts/serve_site.mjs");
+const SERVER = path.resolve(ROOT, "scripts/serve-origin.mjs");
 
 const TARGETS = [
   { name: "OpenVeriff Studio (Origin 1)", dir: path.join(ROOT, "sites/studio/dist"), host: "127.0.0.1", port: "4173", openAs: "127.0.0.1" },

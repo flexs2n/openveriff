@@ -1,0 +1,50 @@
+{
+  "supplier": "OpenIP Foundry",
+  "contracts": [
+    {
+      "id": "axi4-stream-skid-v1.2",
+      "benchmarkId": "axi_stream_skid",
+      "name": "AXI-Stream Skid Buffer",
+      "version": "1.2.0",
+      "topModule": "axi_stream_skid",
+      "errata": [
+        {
+          "id": "ERR-AXIS-001",
+          "severity": "high",
+          "summary": "Downstream stall with simultaneous upstream valid must write only skid_data, never m_data."
+        }
+      ],
+      "formalHarness": "module axi_stream_skid_formal (\n  input  wire       clk,\n  input  wire       rst_n,\n  input  wire       s_valid,\n  input  wire [7:0] s_data,\n  input  wire       m_ready,\n  output wire       s_ready,\n  output wire       m_valid,\n  output wire [7:0] m_data,\n  output wire       prop_ok,\n  output wire       reach_stall\n);\n  axi_stream_skid dut (\n    .clk(clk),\n    .rst_n(rst_n),\n    .s_valid(s_valid),\n    .s_ready(s_ready),\n    .s_data(s_data),\n    .m_valid(m_valid),\n    .m_ready(m_ready),\n    .m_data(m_data)\n  );\n  reg       past_valid;\n  reg       prev_rst_n;\n  reg       prev_m_valid;\n  reg       prev_m_ready;\n  reg [7:0] prev_m_data;\n  initial past_valid = 1'b0;\n  always @(posedge clk) begin\n    past_valid   <= 1'b1;\n    prev_rst_n   <= rst_n;\n    prev_m_valid <= m_valid;\n    prev_m_ready <= m_ready;\n    prev_m_data  <= m_data;\n  end\n  wire reset_ok  = !past_valid || prev_rst_n || !m_valid;\n  wire stable_ok = !past_valid || !prev_rst_n || !rst_n || !prev_m_valid || prev_m_ready || (m_valid && (m_data == prev_m_data));\n  assign prop_ok = reset_ok && stable_ok;\n  assign reach_stall = past_valid && prev_rst_n && rst_n && prev_m_valid && !prev_m_ready && s_valid && s_ready;\nendmodule"
+    },
+    {
+      "id": "sync-circular-fifo-v2.0",
+      "benchmarkId": "sync_fifo",
+      "name": "Sync Circular FIFO",
+      "version": "2.0.0",
+      "topModule": "sync_fifo",
+      "errata": [
+        {
+          "id": "ERR-FIFO-002",
+          "severity": "high",
+          "summary": "Write enable must be gated with !full to prevent wrap-around count overflow."
+        }
+      ],
+      "formalHarness": "module sync_fifo_formal (\n  input  wire       clk,\n  input  wire       rst_n,\n  input  wire       wr_en,\n  input  wire [7:0] wr_data,\n  input  wire       rd_en,\n  output wire [7:0] rd_data,\n  output wire       full,\n  output wire       empty,\n  output wire [2:0] count,\n  output wire       prop_ok,\n  output wire       reach_full\n);\n  sync_fifo dut (\n    .clk(clk),\n    .rst_n(rst_n),\n    .wr_en(wr_en),\n    .wr_data(wr_data),\n    .rd_en(rd_en),\n    .rd_data(rd_data),\n    .full(full),\n    .empty(empty),\n    .count(count)\n  );\n  reg past_valid;\n  reg prev_rst_n;\n  initial past_valid = 1'b0;\n  always @(posedge clk) begin\n    past_valid <= 1'b1;\n    prev_rst_n <= rst_n;\n  end\n  wire reset_ok = !past_valid || prev_rst_n || (count == 3'd0 && empty && !full);\n  wire bound_ok = !past_valid || (count <= 3'd4);\n  wire flags_ok = (empty == (count == 3'd0)) && (full == (count == 3'd4));\n  assign prop_ok = reset_ok && bound_ok && flags_ok;\n  assign reach_full = past_valid && rst_n && full && wr_en && !rd_en;\nendmodule"
+    },
+    {
+      "id": "alu-core-equiv-v1.0",
+      "benchmarkId": "alu_equiv",
+      "name": "Pipelined ALU Core",
+      "version": "1.0.0",
+      "topModule": "alu_unit",
+      "errata": [
+        {
+          "id": "ERR-ALU-001",
+          "severity": "medium",
+          "summary": "Two's-complement SUB (op=2'b01) requires carry-in +1 on shared adder datapath."
+        }
+      ],
+      "formalHarness": ""
+    }
+  ]
+}

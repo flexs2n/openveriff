@@ -39,7 +39,7 @@ export function parseVcd(vcdText) {
         if (parts.length >= 5) {
           const width = Number.parseInt(parts[2], 10) || 1;
           const symbol = parts[3];
-          const baseName = parts[4];
+          const baseName = parts[4].replace(/^\\/, "");
           const fullName = scopeStack.length > 0 ? `${scopeStack.join(".")}.${baseName}` : baseName;
           if (!symbolMap.has(symbol)) {
             const entry = { symbol, name: baseName, fullName, width, values: [] };

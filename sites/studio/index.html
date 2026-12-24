@@ -3,175 +3,194 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OpenVeriff — Browser-Native Hardware Formal Verification Network</title>
+  <title>OpenVeriff Workbench — Formal RTL Verification IDE</title>
 </head>
 <body>
-  <div class="studio-shell">
-    <header class="topbar">
-      <div>
-        <p class="eyebrow">OpenVeriff · Origin 1 (Design Owner Private Browser Studio)</p>
-        <h1>OpenVeriff Design Assurance Studio</h1>
-        <p class="lead">Prove private Verilog RTL locally in WebAssembly against remote IP supplier contracts with 0 bytes of RTL egress, visualize live SAT counterexample waveforms, block vacuous traps, and seal ECDSA P-256 Zero-RTL Verification Passports.</p>
+  <div class="ide-root">
+    <header class="toolbar">
+      <div class="toolbar-group">
+        <span class="brand-mark">OPEN<span>VERIFF</span> // EDA</span>
+        <select id="benchmark-select" aria-label="RTL Benchmark">
+          <option value="axi_stream_skid">axi_stream_skid.v (Formal)</option>
+          <option value="sync_fifo">sync_fifo.v (Formal)</option>
+          <option value="alu_equiv">alu_unit.v (Equivalence)</option>
+        </select>
+        <select id="variant-select" aria-label="Revision Variant">
+          <option value="buggy">rev: buggy</option>
+          <option value="fixed">rev: fixed</option>
+        </select>
+        <button id="btn-lint" class="btn" type="button" title="Ctrl+Shift+L">Lint &amp; Elaborate</button>
+        <button id="btn-formal" class="btn run" type="button" title="Ctrl+Enter">Run Formal SAT</button>
+        <button id="btn-equiv" class="btn" type="button">Equiv Check</button>
+        <button id="btn-vacuity-trap" class="btn danger" type="button">Test assume(0)</button>
       </div>
-      <div class="telemetry">
-        <span id="egress-pill" class="shield">RTL Egress: 0 bytes</span>
-        <span class="wasm-badge">@yowasp/yosys 0.50 WASM</span>
+      <div class="toolbar-group">
+        <span id="egress-pill" class="egress-ind">EGRESS 0 B</span>
       </div>
     </header>
 
-    <section class="control-bar" aria-label="Benchmark Controls">
-      <label class="muted">Benchmark
-        <select id="benchmark-select">
-          <option value="axi_stream_skid">AXI-Stream Skid Buffer (Formal Backpressure)</option>
-          <option value="sync_fifo">Sync Circular FIFO (Formal Overflow)</option>
-          <option value="alu_equiv">Pipelined ALU (Formal Equivalence)</option>
-        </select>
-      </label>
-      <label class="muted">Revision
-        <select id="variant-select">
-          <option value="buggy">Buggy RTL (Catches Real Defect)</option>
-          <option value="fixed">Fixed RTL (Proves PASS)</option>
-        </select>
-      </label>
-      <button id="btn-quick-demo" class="btn primary" type="button">1-Click Zero-Key Formal Demo</button>
-      <button id="btn-lint" class="btn secondary" type="button">Elaborate &amp; Schematic</button>
-      <button id="btn-formal" class="btn blue" type="button">Run Formal Proof</button>
-      <button id="btn-equiv" class="btn secondary" type="button">Run Equivalence Check</button>
-      <button id="btn-vacuity-trap" class="btn danger" type="button">Test assume(0) Trap</button>
-    </section>
-
-    <div id="busy-banner" class="busy-banner" hidden>Running WebAssembly formal solver...</div>
-
-    <nav class="tabs" aria-label="Studio Workspace Tabs">
-      <button class="tab-btn active" data-tab="design" type="button">1. Design &amp; Schematic</button>
-      <button class="tab-btn" data-tab="federation" type="button">2. IP Contracts &amp; Federation</button>
-      <button class="tab-btn" data-tab="formal" type="button">3. Formal Proof &amp; Waveforms</button>
-      <button class="tab-btn" data-tab="diff" type="button">4. Reviewable Diff &amp; Re-Prove</button>
-      <button class="tab-btn" data-tab="passport" type="button">5. Verification Passport</button>
-    </nav>
-
-    <section class="tab-panel" data-panel="design">
-      <div class="grid-2">
-        <article class="card">
-          <div class="card-head">
-            <h2>Local RTL Editor (Browser-Only Memory)</h2>
-            <label class="muted mono">top: <input id="top-module-input" type="text" value="axi_stream_skid"></label>
+    <main class="workspace-split">
+      <section class="pane pane-left" aria-label="RTL Source Editor">
+        <div class="pane-header">
+          <span class="pane-title">RTL SOURCE (LOCAL MEMORY)</span>
+          <label class="mono muted">top <input id="top-module-input" type="text" value="axi_stream_skid" size="18"></label>
+        </div>
+        <div class="editor-shell">
+          <div id="code-gutter" class="code-gutter" aria-hidden="true"></div>
+          <div class="editor-stage">
+            <pre id="code-highlight" class="code-highlight" aria-hidden="true"></pre>
+            <textarea id="rtl-editor" class="code-input" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Verilog RTL source code"></textarea>
           </div>
-          <p class="mono digest">Source SHA-256: <span id="source-sha">computing...</span></p>
-          <textarea id="rtl-editor" class="code-editor" spellcheck="false" aria-label="Verilog RTL source code"></textarea>
-        </article>
-        <article class="card">
-          <h2>Synthesized Schematic &amp; Structural Lint</h2>
-          <div id="lint-summary"></div>
-          <div id="schematic-slot" class="svg-scroll"></div>
-        </article>
-      </div>
-    </section>
+        </div>
+      </section>
 
-    <section class="tab-panel" data-panel="federation" hidden>
-      <div class="peer-grid">
-        <article class="peer-card">
-          <h3>Origin 2 · OpenIP Foundry</h3>
-          <p class="muted">Honest IP supplier publishing SHA-256-pinned interface contracts, formal harnesses, and errata.</p>
-          <p><a href="http://localhost:4174/" target="_blank" rel="noopener">http://localhost:4174/</a></p>
-          <button id="btn-fetch-openip" class="btn primary" type="button">Load Verified Contract</button>
-        </article>
-        <article class="peer-card">
-          <h3>Origin 3 · SiliconGate Desk</h3>
-          <p class="muted">Independent SoC integrator verifying Zero-RTL Passports against 6 release policy rules.</p>
-          <p><a href="http://[::1]:4175/" target="_blank" rel="noopener">http://[::1]:4175/</a></p>
-        </article>
-        <article class="peer-card">
-          <h3>Origin 4 · RogueSilicon Lab</h3>
-          <p class="muted">Adversarial red-team peer injecting BiDi prompt overrides and an assume(0) vacuity trap.</p>
-          <p><a href="http://127.0.0.1:4176/" target="_blank" rel="noopener">http://127.0.0.1:4176/</a></p>
-          <button id="btn-fetch-rogue" class="btn danger" type="button">Run Red-Team Attack Test</button>
-        </article>
-      </div>
+      <section class="pane" aria-label="Verification Inspector">
+        <div class="pane-header">
+          <nav class="tab-strip" aria-label="Inspector Panes">
+            <button class="rtab-btn active" data-rtab="waveform" type="button">Waveform</button>
+            <button class="rtab-btn" data-rtab="schematic" type="button">Schematic</button>
+            <button class="rtab-btn" data-rtab="diff" type="button">Diff</button>
+            <button class="rtab-btn" data-rtab="federation" type="button">Federation</button>
+            <button class="rtab-btn" data-rtab="passport" type="button">Passport</button>
+          </nav>
+        </div>
 
-      <div class="grid-2">
-        <article id="active-contract-card" class="card"></article>
-        <article class="card">
-          <h3>0-Byte RTL Egress Firewall</h3>
-          <p class="muted">Test outbound payload enforcement (&lt;140 chars, zero RTL tokens, zero API keys).</p>
-          <div class="actions">
-            <input id="egress-test-input" type="text" value="module secret(input clk); always @(posedge clk) x <= 1; endmodule">
-            <button id="btn-test-egress" class="btn secondary" type="button">Test Firewall</button>
+        <div class="rpnl" data-rpnl="waveform">
+          <div class="subbar">
+            <div id="wave-meta" class="toolbar-group"></div>
+            <div class="toolbar-group">
+              <input id="wave-filter" type="text" placeholder="filter signal..." size="13" aria-label="Filter waveform signals">
+              <select id="wave-radix" aria-label="Waveform radix">
+                <option value="hex">HEX</option>
+                <option value="bin">BIN</option>
+                <option value="dec">DEC</option>
+              </select>
+              <button id="wave-zoom-out" class="btn sm" type="button">-</button>
+              <span id="wave-zoom-label" class="mono muted">100%</span>
+              <button id="wave-zoom-in" class="btn sm" type="button">+</button>
+              <button id="wave-jump-fail" class="btn sm danger" type="button">Jump Fail</button>
+            </div>
           </div>
-          <ul id="egress-log" class="egress-list"></ul>
-        </article>
-      </div>
-    </section>
+          <div id="waveform-slot" class="svg-viewport"></div>
+        </div>
 
-    <section class="tab-panel" data-panel="formal" hidden>
-      <article class="card">
-        <h2>Requirement Traceability &amp; Formal Proof Results</h2>
-        <div id="formal-verdict-box"></div>
-        <table class="req-table">
+        <div class="rpnl" data-rpnl="schematic" hidden>
+          <div class="subbar">
+            <div id="lint-summary" class="toolbar-group"></div>
+          </div>
+          <div id="schematic-slot" class="svg-viewport"></div>
+          <div id="cell-inspector" class="inspector-strip">Click any synthesized cell block to inspect its Yosys cell types.</div>
+        </div>
+
+        <div class="rpnl" data-rpnl="diff" hidden>
+          <div class="subbar">
+            <span class="mono muted">UNIFIED PATCH (HUMAN-APPROVED ONLY)</span>
+            <div class="toolbar-group">
+              <button id="btn-apply-fix" class="btn primary sm" type="button">Apply Patch</button>
+              <button id="btn-undo-fix" class="btn sm" type="button">Undo</button>
+              <button id="btn-reprove" class="btn run sm" type="button">Re-Prove</button>
+            </div>
+          </div>
+          <div id="diff-viewer" class="diff-box"></div>
+        </div>
+
+        <div class="rpnl" data-rpnl="federation" hidden>
+          <div class="peer-list">
+            <div class="peer-box">
+              <h4>O2 · OpenIP Foundry</h4>
+              <p>Versioned formal harnesses &amp; errata.</p>
+              <div class="toolbar-group">
+                <button id="btn-fetch-openip" class="btn sm primary" type="button">Fetch Live</button>
+                <a href="http://localhost:4174/" target="_blank" rel="noopener">open</a>
+              </div>
+            </div>
+            <div class="peer-box">
+              <h4>O3 · SiliconGate</h4>
+              <p>Zero-RTL receiving policy gate.</p>
+              <a href="http://[::1]:4175/" target="_blank" rel="noopener">open gate</a>
+            </div>
+            <div class="peer-box">
+              <h4>O4 · RogueSilicon</h4>
+              <p>BiDi IPI + assume(0) red-team.</p>
+              <div class="toolbar-group">
+                <button id="btn-fetch-rogue" class="btn sm danger" type="button">Probe Trap</button>
+                <a href="http://127.0.0.1:4176/" target="_blank" rel="noopener">open</a>
+              </div>
+            </div>
+          </div>
+          <div id="active-contract-card" class="contract-box"></div>
+          <div class="contract-box">
+            <div class="kv-head">
+              <span class="mono"><strong>OUTBOUND EGRESS GUARD TEST</strong></span>
+              <span class="mono muted">limit: 140 chars · 0 B RTL</span>
+            </div>
+            <div class="toolbar-group">
+              <input id="egress-test-input" type="text" style="flex:1" value="module secret(input clk); always @(posedge clk) x <= 1; endmodule">
+              <button id="btn-test-egress" class="btn sm" type="button">Inspect Payload</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="rpnl" data-rpnl="passport" hidden>
+          <div class="subbar">
+            <div class="toolbar-group">
+              <select id="disclosure-select" aria-label="Disclosure tier">
+                <option value="zero_rtl_customer">zero_rtl_customer (0 B RTL)</option>
+                <option value="public_open_source">public_open_source</option>
+                <option value="private_engineering">private_engineering</option>
+              </select>
+              <input id="reviewer-input" type="text" value="Lead DV Engineer" size="18" aria-label="Reviewer name">
+              <button id="btn-seal" class="btn primary sm" type="button">Seal ECDSA P-256</button>
+              <button id="btn-tamper" class="btn danger sm" type="button" disabled>+1-Byte Tamper</button>
+              <button id="btn-copy-passport" class="btn sm" type="button" disabled>Copy</button>
+              <button id="btn-download-passport" class="btn sm" type="button" disabled>Export JSON</button>
+            </div>
+          </div>
+          <div id="passport-badge-slot"></div>
+          <pre id="passport-output" class="console-pre" style="margin-top:8px"></pre>
+        </div>
+      </section>
+    </main>
+
+    <section class="bottom-dock" aria-label="Diagnostics and Requirements">
+      <div class="pane-header">
+        <nav class="tab-strip" aria-label="Diagnostics Tabs">
+          <button class="btab-btn active" data-btab="rtm" type="button">Requirements &amp; Checks</button>
+          <button class="btab-btn" data-btab="console" type="button">Yosys Solver Log</button>
+          <button class="btab-btn" data-btab="egress" type="button">Egress &amp; Quarantine Log</button>
+        </nav>
+      </div>
+
+      <div class="bpnl" data-bpnl="rtm">
+        <table class="rtm-table">
           <thead>
             <tr>
-              <th>Req ID</th>
-              <th>Requirement</th>
-              <th>Method</th>
-              <th>Vacuity Guard</th>
+              <th>REQ ID</th>
+              <th>Specification</th>
+              <th>Engine</th>
+              <th>Vacuity</th>
               <th>Status</th>
+              <th>Time</th>
             </tr>
           </thead>
           <tbody id="req-table-body"></tbody>
         </table>
-      </article>
+      </div>
 
-      <article class="card" style="margin-top:16px">
-        <h2>Live VCD Counterexample Waveform</h2>
-        <div id="waveform-slot" class="svg-scroll"></div>
-        <details style="margin-top:12px">
-          <summary class="muted mono">Inspect Raw @yowasp/yosys Solver Log</summary>
-          <pre id="raw-solver-log" class="log-pre"></pre>
-        </details>
-      </article>
+      <div class="bpnl" data-bpnl="console" hidden>
+        <pre id="raw-solver-log" class="console-pre"></pre>
+      </div>
+
+      <div class="bpnl" data-bpnl="egress" hidden>
+        <ul id="egress-log" class="egress-ul"></ul>
+      </div>
     </section>
 
-    <section class="tab-panel" data-panel="diff" hidden>
-      <article class="card">
-        <h2>Reviewable RTL Patch Diff (Human-Approved Only)</h2>
-        <p class="muted">OpenVeriff never silently edits RTL. Review the minimal fix below, apply it, and re-prove deterministically in WebAssembly.</p>
-        <div class="actions" style="margin-bottom:12px">
-          <button id="btn-apply-fix" class="btn primary" type="button">Apply Reviewed Fix</button>
-          <button id="btn-undo-fix" class="btn secondary" type="button">Undo</button>
-          <button id="btn-reprove" class="btn blue" type="button">Re-Prove After Fix</button>
-        </div>
-        <div id="diff-viewer" class="diff-box"></div>
-      </article>
-    </section>
-
-    <section class="tab-panel" data-panel="passport" hidden>
-      <article class="card">
-        <h2>Cryptographic Verification Passport (openveriff-passport/v1)</h2>
-        <div class="actions">
-          <label class="muted">Disclosure Tier
-            <select id="disclosure-select">
-              <option value="zero_rtl_customer">Zero-RTL Customer Passport (0 bytes RTL)</option>
-              <option value="public_open_source">Public Open-Source Passport</option>
-              <option value="private_engineering">Private Engineering Passport (Local Full)</option>
-            </select>
-          </label>
-          <label class="muted">Reviewer
-            <input id="reviewer-input" type="text" value="Lead DV Engineer">
-          </label>
-          <button id="btn-seal" class="btn primary" type="button">Seal Verification Passport</button>
-          <button id="btn-tamper" class="btn danger" type="button" disabled>Run +1-Byte Tamper Test</button>
-          <button id="btn-copy-passport" class="btn secondary" type="button" disabled>Copy JSON</button>
-          <button id="btn-download-passport" class="btn secondary" type="button" disabled>Download JSON</button>
-        </div>
-        <div id="passport-badge-slot" style="margin-top:14px"></div>
-        <pre id="passport-output" class="log-pre" style="margin-top:12px"></pre>
-      </article>
-    </section>
-
-    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
-      <h2 id="assistant-heading">OpenVeriff Neuro SAN Agent Network (BYOK / Otari)</h2>
-      <p class="lead">3-agent Open Agentic Web network (assurance_lead, formal_triage_analyst, evidence_auditor) coordinating local WebAssembly tools and consent-gated calls to OpenIP Foundry, SiliconGate Desk, and RogueSilicon Lab.</p>
-      <p id="assistant-status" role="status">Connecting OpenVeriff assistant...</p>
+    <section id="assistant" class="agent-dock" aria-labelledby="assistant-heading">
+      <div class="agent-dock-head">
+        <h2 id="assistant-heading">FEDERATED AGENT ORCHESTRATOR // NEURO SAN (BYOK / OTARI)</h2>
+        <p id="assistant-status" role="status">Connecting agent runtime...</p>
+      </div>
       <div id="agent-app">
         <div data-ns-slot="header"></div>
         <div class="assistant-panels">
@@ -181,6 +200,19 @@
         <div data-ns-slot="settings"></div>
       </div>
     </section>
+
+    <footer class="statusbar">
+      <div class="statusbar-group">
+        <span id="sb-file">axi_stream_skid.v (buggy)</span>
+        <span id="sb-cursor">Ln 1, Col 1</span>
+        <span id="sb-sha">sha256:...</span>
+      </div>
+      <div class="statusbar-group">
+        <span id="sb-engine">@yowasp/yosys 0.50-wasm · IDLE</span>
+        <span id="sb-egress">RTL EGRESS: 0 B</span>
+        <span>Ctrl+Enter: Formal · Ctrl+Shift+L: Lint</span>
+      </div>
+    </footer>
   </div>
   <script type="module" src="./src/main.js"></script>
 </body>

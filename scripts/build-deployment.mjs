@@ -37,10 +37,14 @@ function makeHeaders(network) {
     "/bridge/agent-manifest.json",
     "/bridge/action-bridge.html",
     "/bridge/bridge-actions.js",
+    "/contracts.json",
+    "/rogue-contract.json",
   ];
   return corsFiles.map((file) => `${file}\n  Access-Control-Allow-Origin: *\n`).join("") +
     "/runtime/sandbox-worker.js\n" +
-    "  Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'\n";
+    "  Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'\n" +
+    "/assets/*.wasm\n" +
+    "  Content-Type: application/wasm\n";
 }
 
 async function rewriteTextFiles(dir, replacements) {
