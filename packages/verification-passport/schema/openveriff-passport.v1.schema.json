@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openveriff.org/schemas/openveriff-passport.v1.schema.json",
+  "title": "OpenVeriff Verification Passport v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "passport_id",
+    "disclosure_level",
+    "issued_at",
+    "design_revision",
+    "ip_contract",
+    "toolchain",
+    "assumptions",
+    "checks",
+    "waivers",
+    "review",
+    "integrity"
+  ],
+  "properties": {
+    "schema": { "const": "openveriff-passport/v1" },
+    "passport_id": { "type": "string", "minLength": 1 },
+    "disclosure_level": {
+      "enum": ["zero_rtl_customer", "private_engineering", "public_open_source"]
+    },
+    "issued_at": { "type": "string", "format": "date-time" },
+    "supersedes": { "type": ["string", "null"] },
+    "design_revision": {
+      "type": "object",
+      "required": ["top_module", "source_sha256", "rtl_included", "egress_bytes_rtl"],
+      "properties": {
+        "top_module": { "type": "string" },
+        "source_sha256": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "rtl_included": { "type": "boolean" },
+        "rtl_source": { "type": "string" },
+        "egress_bytes_rtl": { "type": "integer", "minimum": 0 },
+        "parameters": { "type": "object" }
+      }
+    },
+    "ip_contract": {
+      "type": "object",
+      "required": ["supplier_origin", "contract_id", "contract_version"],
+      "properties": {
+        "supplier_origin": { "type": "string" },
+        "contract_id": { "type": "string" },
+        "contract_version": { "type": "string" },
+        "contract_sha256": { "type": ["string", "null"] },
+        "harness_sha256": { "type": ["string", "null"] }
+      }
+    },
+    "toolchain": {
+      "type": "object",
+      "required": ["engine", "version", "execution_env"],
+      "properties": {
+        "engine": { "type": "string" },
+        "version": { "type": "string" },
+        "execution_env": { "type": "string" },
+        "tool_sha256": { "type": ["string", "null"] }
+      }
+    },
+    "assumptions": { "type": "array", "items": { "type": "string" } },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["check_id", "requirement_id", "method", "status"],
+        "properties": {
+          "check_id": { "type": "string" },
+          "requirement_id": { "type": "string" },
+          "method": { "type": "string" },
+          "status": {
+            "enum": ["PASS", "FAIL", "VACUOUS_FAIL", "INCONCLUSIVE", "ERROR", "NOT RUN", "WAIVED"]
+          },
+          "bound": { "type": ["integer", "null"] },
+          "raw_log_sha256": { "type": ["string", "null"] },
+          "counterexample_vcd_sha256": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "waivers": { "type": "array", "items": { "type": "object" } },
+    "review": {
+      "type": "object",
+      "required": ["reviewer", "confirmed_at", "gate_verdict"],
+      "properties": {
+        "reviewer": { "type": "string" },
+        "confirmed_at": { "type": "string" },
+        "gate_verdict": { "type": "string" }
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "required": ["canonical_payload_sha256", "signature_alg", "public_key_jwk", "signature_b64url"],
+      "properties": {
+        "canonical_payload_sha256": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "signature_alg": { "const": "ECDSA-P256-SHA256" },
+        "public_key_jwk": { "type": "object" },
+        "signature_b64url": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
