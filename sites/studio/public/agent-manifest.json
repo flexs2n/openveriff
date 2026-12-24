@@ -1,0 +1,91 @@
+{
+  "brand": "OpenVeriff Design Assurance Studio",
+  "networks": [
+    {
+      "name": "openveriff_studio",
+      "front_man": "assurance_lead",
+      "hocon": "./openveriff_studio.network.json",
+      "description": "Browser-native hardware formal verification studio powered by WebAssembly Yosys with 0-byte RTL egress, live counterexample waveforms, vacuity guards, and ECDSA P-256 Zero-RTL Verification Passports.",
+      "tags": [
+        "openveriff",
+        "formal-verification",
+        "hardware-assurance",
+        "webassembly"
+      ],
+      "sample_queries": [
+        "What RTL benchmarks and verification checks are currently loaded in the studio?",
+        "Ask OpenIP Foundry for the AXI-Stream Skid Buffer v1.2 formal contract and errata.",
+        "Run structural lint and formal verification on the active RTL and explain any failure.",
+        "Seal a Zero-RTL Verification Passport for the current design.",
+        "Ask SiliconGate Integrator Desk for its release policy rules."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "http://localhost:4174",
+    "http://[::1]:4175",
+    "http://127.0.0.1:4176"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only OpenIP Foundry, SiliconGate Integrator Desk, and RogueSilicon Errata Lab in allowed_peers after explicit visitor consent, sending 0 bytes of proprietary RTL."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "openveriff_studio",
+    "front_man": "assurance_lead",
+    "available": false,
+    "reason": "Static browser-native WebAssembly studio; peer capabilities are exposed via the CORS Action Bridge."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "openveriff_studio",
+        "front_man": "assurance_lead",
+        "aliases": [
+          "openveriff_studio",
+          "assurance_lead"
+        ],
+        "url": "openveriff_studio"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_workspace_state",
+      "list_benchmarks",
+      "load_benchmark",
+      "run_structural_lint",
+      "run_formal_verification",
+      "run_equivalence_check",
+      "inspect_rtl_diff",
+      "verify_passport_bundle",
+      "seal_verification_passport"
+    ]
+  }
+}

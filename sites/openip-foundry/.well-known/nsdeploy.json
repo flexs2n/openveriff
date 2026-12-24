@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "openip_foundry",
+      "front_man": "ip_contract_specialist",
+      "aliases": [
+        "openip_foundry",
+        "ip_contract_specialist"
+      ],
+      "url": "openip_foundry"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

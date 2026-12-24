@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenIP Foundry — Semiconductor IP Contract Peer</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./site.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <p class="eyebrow">OpenVeriff Federation · Origin 2 (Honest IP Supplier Peer)</p>
+      <h1>OpenIP Foundry</h1>
+      <p class="lead">Publishes versioned, SHA-256-pinned semiconductor IP interface contracts, Yosys formal harnesses, parameter limits, and errata. Callable by any Open Agentic Website via its read-only Action Bridge — never asks for customer RTL.</p>
+    </header>
+
+    <main>
+      <section aria-label="Published IP Contracts">
+        <div id="contract-grid" class="grid"></div>
+      </section>
+
+      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Ask OpenIP Foundry</h2>
+        <p class="lead">Query published IP contracts, formal verification harnesses, parameter limits, and errata.</p>
+        <p id="assistant-status" role="status">Connecting assistant...</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

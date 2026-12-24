@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "openip_foundry"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

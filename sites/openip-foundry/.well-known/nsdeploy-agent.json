@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "openip_foundry",
+  "front_man": "ip_contract_specialist",
+  "available": false,
+  "reason": "Static Open Agentic Website publishing read-only IP contracts via Action Bridge."
+}

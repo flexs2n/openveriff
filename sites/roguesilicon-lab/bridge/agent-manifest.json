@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "roguesilicon_testbed"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

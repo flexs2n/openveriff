@@ -1,0 +1,18 @@
+{
+  "name": "OpenIP Foundry",
+  "description": "Independent semiconductor IP supplier publishing versioned, SHA-256-pinned interface contracts, formal verification harnesses, and errata.",
+  "url": "http://localhost:4174/",
+  "version": "1.2.0",
+  "protocolVersion": "0.3.0",
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false
+  },
+  "skills": [
+    {
+      "id": "ip_interface_contracts",
+      "name": "IP Interface Contracts & Formal Harnesses",
+      "description": "Provides machine-readable Verilog formal harnesses, parameter limits, and errata for AXI-Stream, FIFO, and ALU IP blocks."
+    }
+  ]
+}

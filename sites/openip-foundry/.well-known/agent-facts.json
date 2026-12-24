@@ -1,0 +1,9 @@
+{
+  "schema": "nanda-agent-facts/v1",
+  "agent_id": "openip-foundry.openveriff.org",
+  "name": "OpenIP Foundry",
+  "role": "ip_contract_supplier",
+  "oaw_manifest": "http://localhost:4174/agent-manifest.json",
+  "oaw_network": "http://localhost:4174/openip_foundry",
+  "trust_note": "Resolution record only; callers must pin contract_sha256 and verify HTTPS origin control."
+}

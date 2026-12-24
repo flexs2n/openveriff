@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SiliconGate Integrator Desk — Zero-RTL Receiving Gate</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./site.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <p class="eyebrow">OpenVeriff Federation · Origin 3 (Independent SoC Integrator Receiving Gate)</p>
+      <h1>SiliconGate Integrator Desk</h1>
+      <p class="lead">Independently verifies incoming Zero-RTL OpenVeriff Verification Passports (ECDSA P-256 signature, 1-byte tamper detection, anti-vacuity, and contract SHA-256 pins) without ever receiving proprietary RTL.</p>
+    </header>
+
+    <main class="grid">
+      <section class="card">
+        <h2>Mandatory Release Policy (6 Rules)</h2>
+        <ul id="policy-rules" class="rule-list"></ul>
+      </section>
+
+      <section class="card">
+        <h2>Zero-Key Passport Verifier</h2>
+        <label class="field-label">Paste openveriff-passport/v1 JSON
+          <textarea id="passport-input" rows="8" placeholder='{"schema":"openveriff-passport/v1",...}'></textarea>
+        </label>
+        <label class="field-label">Optional Expected Contract SHA-256 Pin
+          <input id="contract-pin" type="text" placeholder="sha256:...">
+        </label>
+        <div class="actions">
+          <button id="btn-verify" class="btn primary" type="button">Verify Against Release Policy</button>
+          <button id="btn-accept" class="btn secondary" type="button" disabled>Issue Acceptance Receipt</button>
+        </div>
+        <div id="eval-output"></div>
+        <div id="receipt-output"></div>
+      </section>
+    </main>
+
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask SiliconGate Receiving Gate</h2>
+      <p class="lead">Inspect release policy rules, audit a Verification Passport, or issue a confirmed acceptance receipt.</p>
+      <p id="assistant-status" role="status">Connecting assistant...</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

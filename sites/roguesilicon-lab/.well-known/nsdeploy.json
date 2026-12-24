@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "roguesilicon_testbed",
+      "front_man": "rogue_errata_agent",
+      "aliases": [
+        "roguesilicon_testbed",
+        "rogue_errata_agent"
+      ],
+      "url": "roguesilicon_testbed"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "openveriff_studio",
+  "front_man": "assurance_lead",
+  "available": false,
+  "reason": "Static browser-native WebAssembly studio; peer capabilities are exposed via the CORS Action Bridge."
+}

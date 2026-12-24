@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "silicongate_desk",
+      "front_man": "receiving_gate_officer",
+      "aliases": [
+        "silicongate_desk",
+        "receiving_gate_officer"
+      ],
+      "url": "silicongate_desk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

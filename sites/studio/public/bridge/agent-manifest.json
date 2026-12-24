@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "openveriff_studio"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

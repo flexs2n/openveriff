@@ -1,0 +1,78 @@
+{
+  "brand": "SiliconGate Integrator Desk",
+  "networks": [
+    {
+      "name": "silicongate_desk",
+      "front_man": "receiving_gate_officer",
+      "hocon": "./silicongate_desk.network.json",
+      "description": "Independent SoC integrator receiving gate that verifies Zero-RTL OpenVeriff Verification Passports against cryptographic and anti-vacuity release policies and issues signed acceptance receipts.",
+      "tags": [
+        "openveriff",
+        "integrator-gate",
+        "passport-verifier"
+      ],
+      "sample_queries": [
+        "What are SiliconGate's mandatory release policy rules for incoming IP deliveries?",
+        "Verify a Zero-RTL Verification Passport JSON bundle against our receiving policy."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Publishes release policy and read-only passport evaluation to any caller, plus an origin-confirmed delivery acceptance window for approved design workspaces."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "silicongate_desk",
+    "front_man": "receiving_gate_officer",
+    "available": false,
+    "reason": "Static Open Agentic Website publishing release policy verification and confirmed delivery receipts."
+  },
+  "theme": {
+    "primary": "#1d4ed8"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "silicongate_desk",
+        "front_man": "receiving_gate_officer",
+        "aliases": [
+          "silicongate_desk",
+          "receiving_gate_officer"
+        ],
+        "url": "silicongate_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_release_policy",
+      "evaluate_passport",
+      "record_delivery_acceptance",
+      "submit_delivery_passport"
+    ]
+  }
+}

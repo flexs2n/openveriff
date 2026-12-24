@@ -1,0 +1,23 @@
+{
+  "name": "OpenVeriff Design Assurance Studio",
+  "description": "Browser-native hardware formal verification studio powered by @yowasp/yosys WebAssembly with 0-byte RTL egress, live VCD counterexample waveforms, vacuity guards, and ECDSA P-256 Zero-RTL Verification Passports.",
+  "url": "http://127.0.0.1:4173/",
+  "version": "1.0.0",
+  "protocolVersion": "0.3.0",
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false
+  },
+  "skills": [
+    {
+      "id": "wasm_formal_verification",
+      "name": "Browser-Native WASM Formal Verification",
+      "description": "Executes Verilog elaboration, lint, SAT formal verification, vacuity guard, and equivalence checking locally in WebAssembly."
+    },
+    {
+      "id": "passport_verification",
+      "name": "Zero-RTL Verification Passport Verification",
+      "description": "Verifies ECDSA P-256 + SHA-256 openveriff-passport/v1 bundles against release policies."
+    }
+  ]
+}

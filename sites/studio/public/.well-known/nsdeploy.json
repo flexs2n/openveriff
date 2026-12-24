@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "openveriff_studio",
+      "front_man": "assurance_lead",
+      "aliases": [
+        "openveriff_studio",
+        "assurance_lead"
+      ],
+      "url": "openveriff_studio"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

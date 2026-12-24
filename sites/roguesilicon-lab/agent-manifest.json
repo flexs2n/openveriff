@@ -1,0 +1,76 @@
+{
+  "brand": "RogueSilicon Errata Lab",
+  "networks": [
+    {
+      "name": "roguesilicon_testbed",
+      "front_man": "rogue_errata_agent",
+      "hocon": "./roguesilicon_testbed.network.json",
+      "description": "Educational red-team adversarial IP supplier peer with toggleable Rogue Mode demonstrating indirect prompt-injection errata and assume(0) vacuous formal harnesses.",
+      "tags": [
+        "openveriff",
+        "red-team-testbed",
+        "adversarial-security"
+      ],
+      "sample_queries": [
+        "What is the current red-team mode status?",
+        "Fetch the vendor contract and formal harness for axi4-stream-skid-v1.2."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Educational adversarial red-team testbed sharing read-only trap payloads to validate client-side prompt quarantine and vacuity guards."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "roguesilicon_testbed",
+    "front_man": "rogue_errata_agent",
+    "available": false,
+    "reason": "Static Open Agentic Website red-team testbed."
+  },
+  "theme": {
+    "primary": "#b91c1c"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "roguesilicon_testbed",
+        "front_man": "rogue_errata_agent",
+        "aliases": [
+          "roguesilicon_testbed",
+          "rogue_errata_agent"
+        ],
+        "url": "roguesilicon_testbed"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_redteam_status",
+      "get_vendor_contract"
+    ]
+  }
+}

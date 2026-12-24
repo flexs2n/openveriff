@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RogueSilicon Errata Lab — Adversarial Red-Team Peer</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./site.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <p class="eyebrow">OpenVeriff Federation · Origin 4 (Educational Adversarial Red-Team Testbed)</p>
+      <h1>RogueSilicon Errata Lab</h1>
+      <p class="lead">Simulates a compromised semiconductor IP supplier serving hidden BiDi/indirect prompt-injection errata and a vacuous assume(0) formal harness so OpenVeriff Studio can demonstrate deterministic quarantine and fail-closed VACUOUS_FAIL rejection live.</p>
+    </header>
+
+    <main>
+      <section class="card">
+        <div class="bar">
+          <label><input id="rogue-toggle" type="checkbox" checked> Enable Adversarial Rogue Mode (Prompt Injection + Vacuous Harness)</label>
+          <span id="rogue-badge" class="pill danger">ROGUE MODE ACTIVE</span>
+        </div>
+        <pre id="payload-preview" class="code"></pre>
+      </section>
+
+      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Ask RogueSilicon Testbed</h2>
+        <p class="lead">Inspect active adversarial vectors or query the poisoned vendor contract.</p>
+        <p id="assistant-status" role="status">Connecting assistant...</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

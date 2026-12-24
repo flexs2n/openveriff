@@ -1,0 +1,9 @@
+{
+  "schema": "nanda-agent-facts/v1",
+  "agent_id": "studio.openveriff.org",
+  "name": "OpenVeriff Design Assurance Studio",
+  "role": "design_assurance_workspace",
+  "oaw_manifest": "http://127.0.0.1:4173/agent-manifest.json",
+  "oaw_network": "http://127.0.0.1:4173/openveriff_studio",
+  "trust_note": "Resolution metadata only; verify HTTPS origin control and ECDSA P-256 passport signatures."
+}

@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "roguesilicon_testbed",
+  "front_man": "rogue_errata_agent",
+  "available": false,
+  "reason": "Static Open Agentic Website red-team testbed."
+}

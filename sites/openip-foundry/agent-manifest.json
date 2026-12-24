@@ -1,0 +1,79 @@
+{
+  "brand": "OpenIP Foundry",
+  "networks": [
+    {
+      "name": "openip_foundry",
+      "front_man": "ip_contract_specialist",
+      "hocon": "./openip_foundry.network.json",
+      "description": "Publishes versioned, SHA-256-pinned semiconductor IP interface contracts, Yosys formal harnesses, parameter limits, and errata.",
+      "tags": [
+        "openveriff",
+        "ip-supplier",
+        "hardware-verification"
+      ],
+      "sample_queries": [
+        "List all published IP interface contracts and their versions.",
+        "Return the formal harness and parameter limits for axi4-stream-skid-v1.2.",
+        "Are there any known errata for sync-circular-fifo-v2.0?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Publishes read-only semiconductor IP interface contracts and formal harnesses to any caller origin."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "openip_foundry",
+    "front_man": "ip_contract_specialist",
+    "available": false,
+    "reason": "Static Open Agentic Website publishing read-only IP contracts via Action Bridge."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "openip_foundry",
+        "front_man": "ip_contract_specialist",
+        "aliases": [
+          "openip_foundry",
+          "ip_contract_specialist"
+        ],
+        "url": "openip_foundry"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "list_ip_blocks",
+      "get_interface_contract",
+      "get_formal_harness",
+      "get_errata"
+    ]
+  }
+}
