@@ -36,6 +36,7 @@ export async function runCoverClosure({
       resetSignal,
       resetActiveLow,
       seqDepth,
+      dumpVcd: true,
       runYosysFn,
     });
     const covered = probe.status === "PASS" && probe.reachable === true;
@@ -45,6 +46,9 @@ export async function runCoverClosure({
       signal: cp.signal,
       description: cp.description,
       status: covered ? "COVERED" : probe.status === "ERROR" ? "ERROR" : "UNREACHABLE",
+      minStep: probe.minStep ?? -1,
+      vcdText: probe.vcdText || "",
+      parsedVcd: probe.parsedVcd || null,
       durationMs: probe.durationMs,
     });
   }

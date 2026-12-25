@@ -4,6 +4,8 @@ import {
   elaborateAndLint,
   runEquivalenceCheck,
   runFormalCheck,
+  runLivenessCheck,
+  runUnboundedProve,
   runVacuityGuard,
 } from "./yosys-engine.js";
 
@@ -11,6 +13,8 @@ const HANDLERS = {
   elaborateAndLint,
   runVacuityGuard,
   runFormalCheck,
+  runUnboundedProve,
+  runLivenessCheck,
   runEquivalenceCheck,
   runCoverClosure,
   runMutationQualification,

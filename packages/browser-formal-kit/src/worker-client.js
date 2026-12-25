@@ -4,6 +4,8 @@ import {
   elaborateAndLint,
   runEquivalenceCheck,
   runFormalCheck,
+  runLivenessCheck,
+  runUnboundedProve,
   runVacuityGuard,
 } from "./yosys-engine.js";
 
@@ -11,6 +13,8 @@ const DIRECT_HANDLERS = {
   elaborateAndLint,
   runVacuityGuard,
   runFormalCheck,
+  runUnboundedProve,
+  runLivenessCheck,
   runEquivalenceCheck,
   runCoverClosure,
   runMutationQualification,
@@ -108,6 +112,14 @@ export class FormalWorkerClient {
 
   runFormalCheck(payload) {
     return this.invoke("runFormalCheck", payload);
+  }
+
+  runUnboundedProve(payload) {
+    return this.invoke("runUnboundedProve", payload);
+  }
+
+  runLivenessCheck(payload) {
+    return this.invoke("runLivenessCheck", payload);
   }
 
   runEquivalenceCheck(payload) {

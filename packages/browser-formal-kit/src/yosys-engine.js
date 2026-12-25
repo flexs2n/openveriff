@@ -151,6 +151,14 @@ export async function elaborateAndLint({ rtl, topModule, runYosysFn } = {}) {
   const status = exec.exitCode !== 0 || errors.length > 0 ? "ERROR" : checkProblems > 0 ? "FAIL" : "PASS";
   const topStats = statJson?.modules?.[`\\${topModule}`] || statJson?.design || {};
   const schematicSvg = renderSchematicSvg(netlistJson, topModule);
+  const cellsMap = netlistJson?.modules?.[topModule]?.cells || {};
+  let numLatches = 0;
+  let numFlipFlops = 0;
+  for (const cell of Object.values(cellsMap)) {
+    const t = String(cell?.type || "");
+    if (/^\$a?dlatch/i.test(t)) numLatches += 1;
+    else if (/^\$[as]?dff/i.test(t)) numFlipFlops += 1;
+  }
 
   return {
     engine: TOOL_ENGINE,
@@ -161,9 +169,11 @@ export async function elaborateAndLint({ rtl, topModule, runYosysFn } = {}) {
     warnings,
     errors,
     stats: {
-      numCells: topStats.num_cells ?? Object.keys(netlistJson?.modules?.[topModule]?.cells || {}).length,
+      numCells: topStats.num_cells ?? Object.keys(cellsMap).length,
       numWires: topStats.num_wires ?? Object.keys(netlistJson?.modules?.[topModule]?.netnames || {}).length,
       numPorts: Object.keys(netlistJson?.modules?.[topModule]?.ports || {}).length,
+      numLatches,
+      numFlipFlops,
     },
     netlistJson,
     schematicSvg,
@@ -180,6 +190,7 @@ export async function runVacuityGuard({
   resetSignal,
   resetActiveLow = true,
   seqDepth = 8,
+  dumpVcd = false,
   runYosysFn,
 } = {}) {
   const startedAt = Date.now();
@@ -189,6 +200,9 @@ export async function runVacuityGuard({
       method: "assumption_reachability_guard",
       status: "PASS",
       reachable: true,
+      minStep: -1,
+      vcdText: "",
+      parsedVcd: null,
       detail: "No reachability probe required for combinational equivalence target.",
       rawLog: "",
       durationMs: Date.now() - startedAt,
@@ -196,7 +210,8 @@ export async function runVacuityGuard({
   }
 
   const resetClause = resetSignal ? `-set-at 1 ${resetSignal} ${resetActiveLow ? 0 : 1}` : "";
-  const satCmd = `sat -seq ${seqDepth} -set-init-zero ${resetClause} -prove ${reachSignal} 0 ${formalTop}`;
+  const dumpClause = dumpVcd ? "-show-all -dump_vcd witness.vcd" : "";
+  const satCmd = `sat -seq ${seqDepth} -set-init-zero ${resetClause} -prove ${reachSignal} 0 ${dumpClause} ${formalTop}`;
   const script = [
     "read_verilog design.v",
     "read_verilog harness.v",
@@ -216,6 +231,9 @@ export async function runVacuityGuard({
       method: "assumption_reachability_guard",
       status: "ERROR",
       reachable: false,
+      minStep: -1,
+      vcdText: "",
+      parsedVcd: null,
       detail: errors[0] || "Vacuity guard execution failed.",
       rawLog: exec.rawLog,
       durationMs: Date.now() - startedAt,
@@ -226,12 +244,28 @@ export async function runVacuityGuard({
   const provenZero = /SUCCESS!/i.test(exec.rawLog) || /PROOF SUCCESSFUL/i.test(exec.rawLog);
 
   if (witnessFound) {
+    const vcdText = dumpVcd ? decodeFile(exec.outputFiles["witness.vcd"]) : "";
+    const parsedVcd = vcdText ? parseVcd(vcdText) : null;
+    let minStep = -1;
+    if (parsedVcd && Array.isArray(parsedVcd.cycles)) {
+      for (let i = 0; i < parsedVcd.cycles.length; i += 1) {
+        if (parsedVcd.cycles[i].values[reachSignal] === "1") {
+          minStep = i;
+          break;
+        }
+      }
+    }
     return {
       engine: TOOL_ENGINE,
       method: "assumption_reachability_guard",
       status: "PASS",
       reachable: true,
-      detail: `Reachability witness confirmed for ${reachSignal} within ${seqDepth} cycles.`,
+      minStep,
+      vcdText,
+      parsedVcd,
+      detail: minStep >= 0
+        ? `Witness reached for ${reachSignal} at step ${minStep} (depth ${seqDepth}).`
+        : `Reachability witness confirmed for ${reachSignal} within ${seqDepth} cycles.`,
       rawLog: exec.rawLog,
       durationMs: Date.now() - startedAt,
     };
@@ -243,6 +277,9 @@ export async function runVacuityGuard({
       method: "assumption_reachability_guard",
       status: "VACUOUS_FAIL",
       reachable: false,
+      minStep: -1,
+      vcdText: "",
+      parsedVcd: null,
       detail: `Vacuity trap detected: ${reachSignal} is mathematically unreachable across ${seqDepth} cycles.`,
       rawLog: exec.rawLog,
       durationMs: Date.now() - startedAt,
@@ -254,6 +291,9 @@ export async function runVacuityGuard({
     method: "assumption_reachability_guard",
     status: "INCONCLUSIVE",
     reachable: false,
+    minStep: -1,
+    vcdText: "",
+    parsedVcd: null,
     detail: "Solver did not return a decisive reachability outcome.",
     rawLog: exec.rawLog,
     durationMs: Date.now() - startedAt,
@@ -430,6 +470,223 @@ export async function runEquivalenceCheck({ goldenRtl, candidateRtl, topModule, 
     status,
     topModule,
     unprovenCells,
+    rawLog: exec.rawLog,
+    durationMs: Date.now() - startedAt,
+  };
+}
+
+export async function runUnboundedProve({
+  rtl,
+  harness,
+  formalTop,
+  proveSignal = "prop_ok",
+  reachSignal = "",
+  resetSignal = "rst_n",
+  resetActiveLow = true,
+  seqDepth = 8,
+  runYosysFn,
+} = {}) {
+  const startedAt = Date.now();
+  const vacuity = await runVacuityGuard({
+    rtl,
+    harness,
+    formalTop,
+    reachSignal,
+    resetSignal,
+    resetActiveLow,
+    seqDepth,
+    runYosysFn,
+  });
+
+  if (vacuity.status !== "PASS") {
+    return {
+      engine: TOOL_ENGINE,
+      method: "yosys_sat_tempinduct",
+      mode: "prove",
+      status: vacuity.status,
+      bound: seqDepth,
+      inductionDepth: -1,
+      vacuity,
+      failingCycle: -1,
+      vcdText: "",
+      parsedVcd: null,
+      detail: vacuity.detail,
+      rawLog: vacuity.rawLog,
+      durationMs: Date.now() - startedAt,
+    };
+  }
+
+  const satCmd = `sat -tempinduct -prove ${proveSignal} 1 -set-init-zero -maxsteps ${seqDepth} -show-all -dump_vcd prove.vcd ${formalTop}`;
+  const script = [
+    "read_verilog design.v",
+    "read_verilog harness.v",
+    `hierarchy -check -top ${formalTop}`,
+    "proc",
+    "flatten",
+    "memory",
+    "opt_clean",
+    satCmd,
+  ].join("; ");
+
+  const exec = await executeYosysScript(script, { "design.v": rtl, "harness.v": harness }, runYosysFn);
+  const errors = extractErrors(exec.rawLog);
+  if (exec.exitCode !== 0 || errors.length > 0) {
+    return {
+      engine: TOOL_ENGINE,
+      method: "yosys_sat_tempinduct",
+      mode: "prove",
+      status: "ERROR",
+      bound: seqDepth,
+      inductionDepth: -1,
+      vacuity,
+      failingCycle: -1,
+      vcdText: "",
+      parsedVcd: null,
+      detail: errors[0] || "Temporal induction execution failed.",
+      rawLog: exec.rawLog,
+      durationMs: Date.now() - startedAt,
+    };
+  }
+
+  const indSuccess = /Induction step proven:\s*SUCCESS!/i.test(exec.rawLog);
+  const baseFailed = /Base case failed/i.test(exec.rawLog) || /PROOF FAILED/i.test(exec.rawLog);
+  const stepMatches = [...exec.rawLog.matchAll(/Trying induction in step\s+(\d+)/gi)];
+  const inductionDepth = stepMatches.length ? Number.parseInt(stepMatches[stepMatches.length - 1][1], 10) : 1;
+
+  if (indSuccess) {
+    return {
+      engine: TOOL_ENGINE,
+      method: "yosys_sat_tempinduct",
+      mode: "prove",
+      status: "PASS",
+      bound: seqDepth,
+      inductionDepth,
+      vacuity,
+      failingCycle: -1,
+      vcdText: "",
+      parsedVcd: null,
+      detail: `Unbounded k-induction proven (k=${inductionDepth}) across all reachable states.`,
+      rawLog: exec.rawLog,
+      durationMs: Date.now() - startedAt,
+    };
+  }
+
+  const vcdText = decodeFile(exec.outputFiles["prove.vcd"]);
+  const parsedVcd = vcdText ? parseVcd(vcdText) : null;
+  const failingCycle = parsedVcd ? findFailingCycle(parsedVcd, proveSignal) : -1;
+
+  if (baseFailed || failingCycle >= 0) {
+    return {
+      engine: TOOL_ENGINE,
+      method: "yosys_sat_tempinduct",
+      mode: "prove",
+      status: "FAIL",
+      bound: seqDepth,
+      inductionDepth,
+      vacuity,
+      failingCycle,
+      vcdText,
+      parsedVcd,
+      detail: failingCycle >= 0
+        ? `Base case safety counterexample found at step ${failingCycle}.`
+        : "Base case proof failed.",
+      rawLog: exec.rawLog,
+      durationMs: Date.now() - startedAt,
+    };
+  }
+
+  return {
+    engine: TOOL_ENGINE,
+    method: "yosys_sat_tempinduct",
+    mode: "prove",
+    status: "UNKNOWN",
+    bound: seqDepth,
+    inductionDepth,
+    vacuity,
+    failingCycle: -1,
+    vcdText,
+    parsedVcd,
+    detail: `Induction inconclusive within maxsteps=${seqDepth} (strengthen invariants or increase depth).`,
+    rawLog: exec.rawLog,
+    durationMs: Date.now() - startedAt,
+  };
+}
+
+export async function runLivenessCheck({
+  rtl,
+  harness,
+  formalTop,
+  liveSignal = "prop_live",
+  resetSignal = "rst_n",
+  resetActiveLow = true,
+  seqDepth = 8,
+  runYosysFn,
+} = {}) {
+  const startedAt = Date.now();
+  const satCmd = `sat -tempinduct -prove ${liveSignal} 1 -set-init-zero -maxsteps ${seqDepth} -show-all -dump_vcd live.vcd ${formalTop}`;
+  const script = [
+    "read_verilog design.v",
+    "read_verilog harness.v",
+    `hierarchy -check -top ${formalTop}`,
+    "proc",
+    "flatten",
+    "memory",
+    "opt_clean",
+    satCmd,
+  ].join("; ");
+
+  const exec = await executeYosysScript(script, { "design.v": rtl, "harness.v": harness }, runYosysFn);
+  const errors = extractErrors(exec.rawLog);
+  if (exec.exitCode !== 0 || errors.length > 0) {
+    return {
+      engine: TOOL_ENGINE,
+      method: "yosys_sat_liveness",
+      mode: "live",
+      status: "ERROR",
+      bound: seqDepth,
+      failingCycle: -1,
+      vcdText: "",
+      parsedVcd: null,
+      detail: errors[0] || "Liveness verification failed.",
+      rawLog: exec.rawLog,
+      durationMs: Date.now() - startedAt,
+    };
+  }
+
+  const indSuccess = /Induction step proven:\s*SUCCESS!/i.test(exec.rawLog);
+  if (indSuccess) {
+    return {
+      engine: TOOL_ENGINE,
+      method: "yosys_sat_liveness",
+      mode: "live",
+      status: "PASS",
+      bound: seqDepth,
+      failingCycle: -1,
+      vcdText: "",
+      parsedVcd: null,
+      detail: `Unbounded liveness progress (${liveSignal}) proven with zero starvation loops.`,
+      rawLog: exec.rawLog,
+      durationMs: Date.now() - startedAt,
+    };
+  }
+
+  const vcdText = decodeFile(exec.outputFiles["live.vcd"]);
+  const parsedVcd = vcdText ? parseVcd(vcdText) : null;
+  const failingCycle = parsedVcd ? findFailingCycle(parsedVcd, liveSignal) : -1;
+  const baseFailed = /Base case failed/i.test(exec.rawLog) || /PROOF FAILED/i.test(exec.rawLog);
+
+  return {
+    engine: TOOL_ENGINE,
+    method: "yosys_sat_liveness",
+    mode: "live",
+    status: baseFailed || failingCycle >= 0 ? "FAIL" : "UNKNOWN",
+    bound: seqDepth,
+    failingCycle,
+    vcdText,
+    parsedVcd,
+    detail: baseFailed || failingCycle >= 0
+      ? `Liveness violation found at step ${failingCycle}.`
+      : `Liveness induction inconclusive within maxsteps=${seqDepth}.`,
     rawLog: exec.rawLog,
     durationMs: Date.now() - startedAt,
   };

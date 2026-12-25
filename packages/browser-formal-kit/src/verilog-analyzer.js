@@ -51,6 +51,36 @@ export function parseVerilogModule(rtlSource) {
   const rstN = findPort(["rst_n", "aresetn", "reset_n", "i_rst_n", "rstn"]);
   const rst = findPort(["rst", "reset", "i_rst"]);
 
+  const clockSet = new Set();
+  let asyncReset = false;
+  const alwaysRegex = /always\s*@\s*\(([^)]+)\)/g;
+  let alw;
+  while ((alw = alwaysRegex.exec(source)) !== null) {
+    const sens = alw[1];
+    const edgeRegex = /\b(posedge|negedge)\s+([A-Za-z_][A-Za-z0-9_]*)/g;
+    let edge;
+    while ((edge = edgeRegex.exec(sens)) !== null) {
+      const sig = edge[2];
+      const lower = sig.toLowerCase();
+      if (lower.includes("rst") || lower.includes("reset")) {
+        asyncReset = true;
+      } else {
+        clockSet.add(sig);
+      }
+    }
+  }
+  if (clk && clockSet.size === 0) {
+    clockSet.add(clk.name);
+  }
+  const clocks = Array.from(clockSet);
+
+  const resetName = rstN?.name || rst?.name || null;
+  const unconstrainedInputs = ports
+    .filter((p) => p.direction === "input" && !clockSet.has(p.name) && p.name !== resetName)
+    .map((p) => (p.width > 1 ? `${p.name}[${p.width - 1}:0]` : p.name));
+
+  const anyseqMatches = source.match(/\(\*\s*any(?:seq|const)\s*\*\)|\$any(?:seq|const)/g) || [];
+
   const hasAxiStream = Boolean(
     findPort(["s_valid", "s_axis_tvalid"])
     && findPort(["s_ready", "s_axis_tready"])
@@ -71,7 +101,7 @@ export function parseVerilogModule(rtlSource) {
   );
 
   let detectedProtocol = "generic_sync";
-  if (!clk) detectedProtocol = "combinational";
+  if (!clk && clocks.length === 0) detectedProtocol = "combinational";
   else if (hasAxiStream) detectedProtocol = "axi_stream";
   else if (hasFifo) detectedProtocol = "sync_fifo";
   else if (hasHandshake) detectedProtocol = "ready_valid";
@@ -80,9 +110,14 @@ export function parseVerilogModule(rtlSource) {
     ok: true,
     moduleName,
     ports,
-    clockPort: clk?.name || null,
-    resetPort: rstN?.name || rst?.name || null,
+    clockPort: clk?.name || clocks[0] || null,
+    clocks,
+    multiclock: clocks.length > 1,
+    resetPort: resetName,
     resetActiveLow: Boolean(rstN),
+    resetStyle: !resetName ? "none" : asyncReset ? "async" : "sync",
+    unconstrainedInputs,
+    anyseqAttrCount: anyseqMatches.length,
     detectedProtocol,
   };
 }
