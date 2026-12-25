@@ -27,6 +27,15 @@ async function bootAssistant() {
       originUrl: siteBase,
       sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
     });
+    const origMakeCtx = booted.engine._makeCtx.bind(booted.engine);
+    booted.engine._makeCtx = (args) => {
+      if (args?.composition && !args.composition._extendedDeadline) {
+        args.composition._extendedDeadline = true;
+        args.composition.deadline = Date.now() + 300000;
+        if (args.composition.clock) args.composition.clock.resume();
+      }
+      return origMakeCtx(args);
+    };
     attachFireworksProvider("#agent-app");
     const needsKey = !booted.engine.mockLLM && !booted.engine.publisherFundedLLM && (!booted.engine.byokKey || booted.engine.byokKey === "demo");
     if (statusEl) {

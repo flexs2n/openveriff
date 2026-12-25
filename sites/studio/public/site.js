@@ -48,6 +48,18 @@ async function bootStudioAssistant() {
       originUrl: siteBase,
       sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
     });
+    const TURN_TIMEOUT_MS = 300000;
+    const origMakeCtx = booted.engine._makeCtx.bind(booted.engine);
+    booted.engine._makeCtx = (args) => {
+      if (args?.composition && !args.composition._extendedDeadline) {
+        args.composition._extendedDeadline = true;
+        args.composition.deadline = Date.now() + TURN_TIMEOUT_MS;
+        if (args.composition.clock) {
+          args.composition.clock.resume();
+        }
+      }
+      return origMakeCtx(args);
+    };
     attachFireworksProvider("#agent-app");
     const defaultConfirm = booted.engine.onActionConfirm;
     booted.engine.onActionConfirm = async (items) => {

@@ -137,7 +137,7 @@ export function registerActions(actions) {
 
   actions.register({
     name: "run_equivalence_check",
-    description: "Run local WebAssembly @yowasp/yosys formal Logic Equivalence Checking (equiv_make, equiv_simple, equiv_induct) comparing active RTL against golden RTL.",
+    description: "Run local WebAssembly @yowasp/yosys formal Logic Equivalence Checking (equiv_make, equiv_simple, equiv_induct) for combinational equivalence benchmarks such as alu_equiv only. Do not call on sequential blocks (axi_stream_skid or sync_fifo); use run_formal_verification for those.",
     effect: "read",
     availability: "local-only",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },

@@ -1067,10 +1067,13 @@ export class StudioController {
 
   async runEquivalenceAction() {
     const bench = getBenchmark(this.activeBenchmarkId);
-    const goldenRtl = bench?.goldenRtl || bench?.fixedRtl;
-    if (!goldenRtl) {
-      return { ok: false, reason: "No golden reference RTL available for equivalence check." };
+    if (!bench || bench.mode !== "equivalence" || !bench.goldenRtl) {
+      return {
+        ok: false,
+        reason: `Active benchmark '${this.activeBenchmarkId}' uses sequential formal property verification (mode=formal), not combinational equivalence. Run run_formal_verification instead, or load alu_equiv for equivalence checking.`,
+      };
     }
+    const goldenRtl = bench.goldenRtl;
     this.setBusy(true, `sby [${this.topModule}_equiv] equiv_make; equiv_simple -undef; equiv_induct; equiv_status`);
     try {
       const res = await this.workerClient.runEquivalenceCheck({
