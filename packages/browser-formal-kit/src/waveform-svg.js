@@ -71,11 +71,17 @@ export function renderWaveformSvg(parsedVcd, options = {}) {
   }
 
   const failingCycle = typeof options.failingCycle === "number" ? options.failingCycle : cycles.length - 1;
+  const isCoverTrace = options.highlightKind === "cover";
+  const accentHex = isCoverTrace ? "#2ea043" : "#e5534b";
+  const accentFill = isCoverTrace ? "rgba(46,160,67,0.14)" : "rgba(229,83,75,0.13)";
+  const accentHeadFill = isCoverTrace ? "rgba(46,160,67,0.22)" : "rgba(229,83,75,0.22)";
+  const accentPolyFill = isCoverTrace ? "rgba(46,160,67,0.18)" : "rgba(229,83,75,0.18)";
+  const highlightPrefix = isCoverTrace ? "HIT T" : "FAIL T";
   const cursorCycle = typeof options.cursorCycle === "number" && options.cursorCycle >= 0 && options.cursorCycle < cycles.length
     ? options.cursorCycle
     : failingCycle;
 
-  const nameWidth = 132;
+  const nameWidth = 166;
   const valWidth = 64;
   const labelWidth = nameWidth + valWidth;
   const cellWidth = Math.round(54 * zoom);
@@ -99,8 +105,8 @@ export function renderWaveformSvg(parsedVcd, options = {}) {
   if (failingCycle >= 0 && failingCycle < cycles.length) {
     const fx = labelWidth + failingCycle * cellWidth;
     parts.push(
-      `<rect x="${fx}" y="${headerHeight}" width="${cellWidth}" height="${height - headerHeight}" fill="rgba(248,81,73,0.13)"/>`,
-      `<rect x="${fx}" y="0" width="${cellWidth}" height="${headerHeight}" fill="rgba(248,81,73,0.22)"/>`,
+      `<rect x="${fx}" y="${headerHeight}" width="${cellWidth}" height="${height - headerHeight}" fill="${accentFill}"/>`,
+      `<rect x="${fx}" y="0" width="${cellWidth}" height="${headerHeight}" fill="${accentHeadFill}"/>`,
     );
   }
 
@@ -116,11 +122,11 @@ export function renderWaveformSvg(parsedVcd, options = {}) {
     const x = labelWidth + c * cellWidth;
     const isFail = c === failingCycle;
     const isCur = c === cursorCycle;
-    const textColor = isFail ? "#f85149" : isCur ? "#d29922" : "#8b949e";
+    const textColor = isFail ? accentHex : isCur ? "#d29922" : "#8b949e";
     parts.push(
       `<line x1="${x}" y1="${headerHeight}" x2="${x}" y2="${height}" stroke="#1c212b" stroke-width="1"/>`,
       `<rect x="${x}" y="0" width="${cellWidth}" height="${headerHeight}" fill="transparent" data-cycle="${c}" style="cursor:pointer"/>`,
-      `<text x="${x + cellWidth / 2}" y="18" text-anchor="middle" fill="${textColor}" font-family="ui-monospace,Consolas,monospace" font-size="10" font-weight="${isFail || isCur ? "700" : "500"}" data-cycle="${c}" style="cursor:pointer">${isFail ? `FAIL T${c}` : `C${c}`}</text>`,
+      `<text x="${x + cellWidth / 2}" y="18" text-anchor="middle" fill="${textColor}" font-family="ui-monospace,Consolas,monospace" font-size="10" font-weight="${isFail || isCur ? "700" : "500"}" data-cycle="${c}" style="cursor:pointer">${isFail ? `${highlightPrefix}${c}` : `C${c}`}</text>`,
     );
   }
 
@@ -132,10 +138,12 @@ export function renderWaveformSvg(parsedVcd, options = {}) {
     const curVal = formatWithRadix(sig.values[cursorCycle], sig.width, radix);
     const rowBg = r % 2 === 0 ? "rgba(255,255,255,0.015)" : "transparent";
 
+    const rawLabel = `${sig.name}${sig.width > 1 ? `[${sig.width - 1}:0]` : ""}`;
+    const shownLabel = rawLabel.length > 22 ? `${rawLabel.slice(0, 21)}…` : rawLabel;
     parts.push(
       `<rect x="${labelWidth}" y="${yTop}" width="${width - labelWidth}" height="${rowHeight}" fill="${rowBg}"/>`,
       `<line x1="0" y1="${yTop + rowHeight}" x2="${width}" y2="${yTop + rowHeight}" stroke="#1c212b" stroke-width="1"/>`,
-      `<text x="10" y="${yMid + 3}" fill="${isProp ? "#f85149" : "#e6edf3"}" font-family="ui-monospace,Consolas,monospace" font-size="11" font-weight="${isProp ? "700" : "500"}">${escapeXml(sig.name)}${sig.width > 1 ? `[${sig.width - 1}:0]` : ""}</text>`,
+      `<text x="10" y="${yMid + 3}" fill="${isProp ? "#f85149" : "#e6edf3"}" font-family="ui-monospace,Consolas,monospace" font-size="11" font-weight="${isProp ? "700" : "500"}">${escapeXml(shownLabel)}</text>`,
       `<text x="${nameWidth + 8}" y="${yMid + 3}" fill="${isProp && curVal === "0" ? "#f85149" : "#d29922"}" font-family="ui-monospace,Consolas,monospace" font-size="11">${escapeXml(curVal)}</text>`,
     );
 
@@ -169,8 +177,8 @@ export function renderWaveformSvg(parsedVcd, options = {}) {
         const x1 = x0 + cellWidth;
         const label = formatWithRadix(val, sig.width, radix);
         const isFailCell = c === failingCycle;
-        const fill = isFailCell ? "rgba(248,81,73,0.18)" : "rgba(88,166,255,0.09)";
-        const stroke = isFailCell ? "#f85149" : "#58a6ff";
+        const fill = isFailCell ? accentPolyFill : "rgba(88,166,255,0.09)";
+        const stroke = isFailCell ? accentHex : "#58a6ff";
         const points = `${x0},${yMid} ${x0 + bevel},${yHigh} ${x1 - bevel},${yHigh} ${x1},${yMid} ${x1 - bevel},${yLow} ${x0 + bevel},${yLow}`;
         parts.push(
           `<polygon points="${points}" fill="${fill}" stroke="${stroke}" stroke-width="1.1" data-cycle="${c}" style="cursor:pointer"/>`,

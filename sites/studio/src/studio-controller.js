@@ -2,10 +2,13 @@ import {
   BENCHMARKS,
   FormalWorkerClient,
   computeLineDiff,
+  formatSbyTranscript,
   formatUnifiedDiff,
   generateFormalHarness,
+  generateSbyConfig,
   getBenchmark,
   listBenchmarkSummaries,
+  parseSbyConfig,
   parseVerilogModule,
 } from "@openveriff/browser-formal-kit";
 import {
@@ -50,15 +53,23 @@ export class StudioController {
     this.previousRtl = null;
     this.sourceSha256 = "";
     this.activeContract = null;
+    this.designAnalysis = parseVerilogModule(this.rtlSource);
     this.autoHarness = null;
+    this.harnessSource = "";
+    this.sbyText = "";
+    this.sbyConfig = parseSbyConfig("");
+    this.sbyTranscript = [];
     this.lintResult = null;
     this.formalResult = null;
+    this.proveResult = null;
+    this.livenessResult = null;
     this.equivResult = null;
     this.coverResult = null;
     this.mutationResult = null;
     this.sealedPassport = null;
     this.tamperedMode = false;
     this.lastVerification = null;
+    this.activeTraceKey = "bmc";
     this.waveformCursor = 0;
     this.waveformRadix = "hex";
     this.waveformZoom = 1;
@@ -68,13 +79,49 @@ export class StudioController {
     this.historyStore = options.historyStore || new VerificationHistoryStore();
     this.historyRuns = [];
     this.activeRunId = null;
+    this.syncDesignArtifacts();
+  }
+
+  syncDesignArtifacts() {
+    const bench = getBenchmark(this.activeBenchmarkId);
+    this.designAnalysis = parseVerilogModule(this.rtlSource);
+    const isEquiv = bench?.mode === "equivalence";
+    const generated = !isEquiv ? generateFormalHarness(this.rtlSource) : { ok: false };
+    if (generated.ok) {
+      this.autoHarness = {
+        ...generated,
+        portsCount: this.designAnalysis.ports?.length || 0,
+      };
+      this.harnessSource = generated.harness;
+    } else {
+      this.autoHarness = null;
+      this.harnessSource = bench?.formalHarness || "";
+    }
+    const formalTop = this.autoHarness?.formalTop || bench?.formalTop || `${this.topModule}_formal`;
+    this.sbyText = generateSbyConfig({
+      topModule: this.topModule,
+      formalTop,
+      mode: isEquiv ? "equiv" : "bmc",
+      depth: bench?.seqDepth || 8,
+      multiclock: Boolean(this.designAnalysis?.multiclock),
+      expect: "pass",
+      isEquiv,
+    });
+    this.sbyConfig = parseSbyConfig(this.sbyText);
   }
 
   async init() {
     this.sourceSha256 = await sha256Hex(this.rtlSource);
     this.activeContract = await this.buildLocalContractMirror(this.activeBenchmarkId);
     this.historyRuns = await this.historyStore.listRuns();
+    this.appendTranscript([
+      `SBY ${new Date().toISOString().slice(11, 19)} [${this.topModule}] OpenVeriff SBY frontend ready (@yowasp/yosys 0.50-wasm, 0 B RTL egress).`,
+    ]);
     this.notify();
+  }
+
+  appendTranscript(lines) {
+    this.sbyTranscript = [...this.sbyTranscript, ...lines].slice(-200);
   }
 
   notify() {
@@ -87,12 +134,93 @@ export class StudioController {
     this.notify();
   }
 
+  setSbyText(text) {
+    this.sbyText = String(text || "");
+    this.sbyConfig = parseSbyConfig(this.sbyText);
+    this.notify();
+  }
+
+  setHarnessSource(text) {
+    this.harnessSource = String(text || "");
+    if (this.autoHarness) {
+      this.autoHarness = { ...this.autoHarness, harness: this.harnessSource };
+    }
+    this.notify();
+  }
+
   setWaveformOption(key, value) {
     if (key === "cursor") this.waveformCursor = value;
     else if (key === "radix") this.waveformRadix = value;
     else if (key === "zoom") this.waveformZoom = Math.min(2.5, Math.max(0.75, value));
     else if (key === "filter") this.waveformFilter = value;
     this.notify();
+  }
+
+  selectTrace(traceKey) {
+    this.activeTraceKey = traceKey;
+    const active = this.getActiveTrace();
+    if (active && active.highlightCycle >= 0) {
+      this.waveformCursor = active.highlightCycle;
+    } else {
+      this.waveformCursor = 0;
+    }
+    this.notify();
+  }
+
+  getAvailableTraces() {
+    const traces = [];
+    if (this.formalResult?.parsedVcd) {
+      traces.push({
+        key: "bmc",
+        label: `engine_0/bmc_cex.vcd (FAIL @step ${this.formalResult.failingCycle})`,
+        kind: "cex",
+        signal: "prop_ok",
+        highlightCycle: this.formalResult.failingCycle,
+        parsedVcd: this.formalResult.parsedVcd,
+        vcdText: this.formalResult.vcdText,
+      });
+    }
+    if (this.proveResult?.parsedVcd) {
+      traces.push({
+        key: "prove",
+        label: `engine_0/prove_cex.vcd (${this.proveResult.status} @step ${this.proveResult.failingCycle})`,
+        kind: "cex",
+        signal: "prop_ok",
+        highlightCycle: this.proveResult.failingCycle,
+        parsedVcd: this.proveResult.parsedVcd,
+        vcdText: this.proveResult.vcdText,
+      });
+    }
+    if (this.livenessResult?.parsedVcd) {
+      traces.push({
+        key: "live",
+        label: `engine_0/live_cex.vcd (${this.livenessResult.status} @step ${this.livenessResult.failingCycle})`,
+        kind: "cex",
+        signal: "prop_live",
+        highlightCycle: this.livenessResult.failingCycle,
+        parsedVcd: this.livenessResult.parsedVcd,
+        vcdText: this.livenessResult.vcdText,
+      });
+    }
+    for (const pt of this.coverResult?.points || []) {
+      if (pt.parsedVcd) {
+        traces.push({
+          key: `cover:${pt.id}`,
+          label: `engine_0/${pt.signal}.vcd (COVER @step ${pt.minStep})`,
+          kind: "cover",
+          signal: pt.signal,
+          highlightCycle: pt.minStep,
+          parsedVcd: pt.parsedVcd,
+          vcdText: pt.vcdText,
+        });
+      }
+    }
+    return traces;
+  }
+
+  getActiveTrace() {
+    const traces = this.getAvailableTraces();
+    return traces.find((t) => t.key === this.activeTraceKey) || traces[0] || null;
   }
 
   selectSchematicCell(cellId, cellInfo) {
@@ -102,7 +230,7 @@ export class StudioController {
   }
 
   getFaultLineNumbers() {
-    const failed = this.formalResult?.status === "FAIL" || this.equivResult?.status === "FAIL";
+    const failed = this.formalResult?.status === "FAIL" || this.proveResult?.status === "FAIL" || this.equivResult?.status === "FAIL";
     if (!failed) return new Set();
     const bench = getBenchmark(this.activeBenchmarkId);
     if (!bench) return new Set();
@@ -141,15 +269,17 @@ export class StudioController {
   }
 
   clearVerificationResults() {
-    this.autoHarness = null;
     this.lintResult = null;
     this.formalResult = null;
+    this.proveResult = null;
+    this.livenessResult = null;
     this.equivResult = null;
     this.coverResult = null;
     this.mutationResult = null;
     this.sealedPassport = null;
     this.tamperedMode = false;
     this.lastVerification = null;
+    this.activeTraceKey = "bmc";
     this.selectedCellId = "";
     this.selectedCellInfo = "";
     this.activeRunId = null;
@@ -166,10 +296,14 @@ export class StudioController {
       topModule: this.topModule,
       sourceSha256: this.sourceSha256,
       rtlSource: this.rtlSource,
+      sbyText: this.sbyText,
+      harnessSource: this.harnessSource,
       activeContract: this.activeContract,
       autoHarness: this.autoHarness,
       lintResult: this.lintResult,
       formalResult: this.formalResult,
+      proveResult: this.proveResult,
+      livenessResult: this.livenessResult,
       equivResult: this.equivResult,
       coverResult: this.coverResult,
       mutationResult: this.mutationResult,
@@ -194,8 +328,10 @@ export class StudioController {
       topModule: r.topModule,
       sourceSha256: r.sourceSha256,
       lintStatus: r.lintResult?.status || "NOT RUN",
-      formalStatus: r.formalResult?.status || r.equivResult?.status || "NOT RUN",
-      failingCycle: r.formalResult?.failingCycle ?? -1,
+      formalStatus: r.formalResult?.status || r.proveResult?.status || r.equivResult?.status || "NOT RUN",
+      proveStatus: r.proveResult?.status || "NOT RUN",
+      liveStatus: r.livenessResult?.status || "NOT RUN",
+      failingCycle: r.formalResult?.failingCycle ?? r.proveResult?.failingCycle ?? -1,
       coverPercent: r.coverResult?.coveragePercent ?? null,
       mutationPercent: r.mutationResult?.mutationScorePercent ?? null,
       passportId: r.sealedPassport?.passport_id || null,
@@ -214,10 +350,20 @@ export class StudioController {
     this.topModule = rec.topModule || this.topModule;
     this.rtlSource = rec.rtlSource ?? this.rtlSource;
     this.sourceSha256 = rec.sourceSha256 || (await sha256Hex(this.rtlSource));
+    this.designAnalysis = parseVerilogModule(this.rtlSource);
     this.activeContract = rec.activeContract || this.activeContract;
     this.autoHarness = rec.autoHarness || null;
+    if (rec.sbyText) {
+      this.sbyText = rec.sbyText;
+      this.sbyConfig = parseSbyConfig(rec.sbyText);
+    }
+    if (rec.harnessSource) {
+      this.harnessSource = rec.harnessSource;
+    }
     this.lintResult = rec.lintResult || null;
     this.formalResult = rec.formalResult || null;
+    this.proveResult = rec.proveResult || null;
+    this.livenessResult = rec.livenessResult || null;
     this.equivResult = rec.equivResult || null;
     this.coverResult = rec.coverResult || null;
     this.mutationResult = rec.mutationResult || null;
@@ -237,7 +383,7 @@ export class StudioController {
       topModule: this.topModule,
       variant: this.activeVariant,
       lintStatus: this.lintResult?.status || "NOT RUN",
-      formalStatus: this.formalResult?.status || this.equivResult?.status || "NOT RUN",
+      formalStatus: this.formalResult?.status || this.proveResult?.status || this.equivResult?.status || "NOT RUN",
       coverPercent: this.coverResult?.coveragePercent ?? null,
       mutationPercent: this.mutationResult?.mutationScorePercent ?? null,
       passportId: this.sealedPassport?.passport_id || null,
@@ -298,6 +444,7 @@ export class StudioController {
     this.sourceSha256 = await sha256Hex(this.rtlSource);
     this.activeContract = await this.buildLocalContractMirror(benchmarkId);
     this.clearVerificationResults();
+    this.syncDesignArtifacts();
     this.version += 1;
     this.notify();
     return {
@@ -322,6 +469,7 @@ export class StudioController {
     this.activeVariant = "custom";
     this.sourceSha256 = await sha256Hex(this.rtlSource);
     this.clearVerificationResults();
+    this.syncDesignArtifacts();
     this.version += 1;
     this.notify();
   }
@@ -334,6 +482,7 @@ export class StudioController {
     this.activeVariant = "fixed";
     this.sourceSha256 = await sha256Hex(this.rtlSource);
     this.clearVerificationResults();
+    this.syncDesignArtifacts();
     this.version += 1;
     this.notify();
     return { ok: true, variant: "fixed", sourceSha256: this.sourceSha256 };
@@ -347,6 +496,7 @@ export class StudioController {
     this.activeVariant = "restored";
     this.sourceSha256 = await sha256Hex(this.rtlSource);
     this.clearVerificationResults();
+    this.syncDesignArtifacts();
     this.version += 1;
     this.notify();
     return { ok: true, sourceSha256: this.sourceSha256 };
@@ -418,7 +568,6 @@ export class StudioController {
         threats: sanitized.threats,
         cleanText: sanitized.cleanText,
       });
-      this.autoHarness = null;
       this.activeContract = {
         source: live ? "RogueSilicon Lab (Live CORS · Quarantined)" : "RogueSilicon Lab (Quarantined)",
         transport: live ? "live-cors-http" : "offline-fallback",
@@ -439,7 +588,6 @@ export class StudioController {
 
     const liveCatalog = await this.tryLivePeerJson(`${PEER_ORIGINS.openip}/contracts.json`);
     const liveHit = liveCatalog?.contracts?.find((c) => c.id === contractId || c.benchmarkId === this.activeBenchmarkId);
-    this.autoHarness = null;
     if (liveHit) {
       const harnessSha = liveHit.formalHarness ? await sha256Hex(liveHit.formalHarness) : null;
       const contractSha = await sha256Hex(JSON.stringify({
@@ -482,13 +630,15 @@ export class StudioController {
     }
     const harnessSha = await sha256Hex(generated.harness);
     const contractSha = await sha256Hex(`auto:${generated.moduleName}:${generated.protocol}:${harnessSha}`);
+    this.designAnalysis = parsed;
     this.autoHarness = {
       ...generated,
       portsCount: parsed.ports.length,
       harnessSha256: harnessSha,
     };
+    this.harnessSource = generated.harness;
     this.activeContract = {
-      source: `Auto-Synthesized Harness (${generated.protocol})`,
+      source: `Auto-Synthesized SBY Harness (${generated.protocol})`,
       transport: "local-ast-synth",
       supplier_origin: "local-auto-harness",
       id: `${generated.moduleName}-auto-formal`,
@@ -501,6 +651,8 @@ export class StudioController {
       threats: [],
     };
     this.formalResult = null;
+    this.proveResult = null;
+    this.livenessResult = null;
     this.coverResult = null;
     this.mutationResult = null;
     this.sealedPassport = null;
@@ -518,8 +670,53 @@ export class StudioController {
     };
   }
 
+  resolveFormalSpec(useRogueHarness = false) {
+    const bench = getBenchmark(this.activeBenchmarkId);
+    const depth = this.sbyConfig?.depth || bench?.seqDepth || 8;
+    if (useRogueHarness && bench) {
+      return {
+        harness: bench.rogueVacuousHarness,
+        formalTop: bench.formalTop,
+        proveSignal: bench.proveSignal,
+        liveSignal: "prop_live",
+        reachSignal: bench.reachSignal,
+        resetSignal: bench.resetSignal,
+        resetActiveLow: bench.resetActiveLow,
+        seqDepth: depth,
+        coverPoints: [],
+      };
+    }
+    if (this.autoHarness) {
+      return {
+        harness: this.harnessSource || this.autoHarness.harness,
+        formalTop: this.autoHarness.formalTop,
+        proveSignal: this.autoHarness.proveSignal,
+        liveSignal: this.autoHarness.liveSignal || "prop_live",
+        reachSignal: this.autoHarness.reachSignal,
+        resetSignal: this.autoHarness.resetSignal,
+        resetActiveLow: this.autoHarness.resetActiveLow,
+        seqDepth: depth,
+        coverPoints: this.autoHarness.coverPoints || [],
+      };
+    }
+    if (bench) {
+      return {
+        harness: this.harnessSource || this.activeContract?.formalHarness || bench.formalHarness,
+        formalTop: bench.formalTop,
+        proveSignal: bench.proveSignal,
+        liveSignal: "prop_live",
+        reachSignal: bench.reachSignal,
+        resetSignal: bench.resetSignal,
+        resetActiveLow: bench.resetActiveLow,
+        seqDepth: depth,
+        coverPoints: [],
+      };
+    }
+    return null;
+  }
+
   async runLintAction() {
-    this.setBusy(true, "yosys> read_verilog; hierarchy -check; proc; check; stat -json; write_json");
+    this.setBusy(true, `sby [${this.topModule}_lint] read_verilog; hierarchy -check; proc; check; stat`);
     try {
       const res = await this.workerClient.elaborateAndLint({
         rtl: this.rtlSource,
@@ -529,6 +726,16 @@ export class StudioController {
         ...res,
         rawLogSha256: await sha256Hex(res.rawLog || ""),
       };
+      this.appendTranscript(formatSbyTranscript({
+        taskName: `${this.topModule}_lint`,
+        mode: "prep",
+        engine: "yosys hierarchy/check/stat",
+        command: `read_verilog ${this.topModule}.v; hierarchy -check -top ${this.topModule}; proc; check`,
+        status: res.status,
+        bound: 0,
+        durationMs: res.durationMs,
+        detail: `cells=${res.stats.numCells} wires=${res.stats.numWires} dffs=${res.stats.numFlipFlops ?? 0} latches=${res.stats.numLatches ?? 0} problems=${res.checkProblems}`,
+      }));
       this.selectedCellId = "";
       this.selectedCellInfo = "";
       this.version += 1;
@@ -551,21 +758,18 @@ export class StudioController {
   async runFormalAction({ useRogueHarness = false } = {}) {
     const bench = getBenchmark(this.activeBenchmarkId);
     if (!this.autoHarness && (!bench || bench.mode === "equivalence")) {
-      return { ok: false, reason: "Active benchmark uses formal equivalence checking. Call run_equivalence_check or generate_formal_harness." };
+      return { ok: false, reason: "Active benchmark uses formal equivalence checking. Call run_equivalence_check." };
     }
     if (useRogueHarness) {
       await this.fetchPeerContract("roguesilicon");
     }
-    const spec = !useRogueHarness && this.autoHarness ? this.autoHarness : bench;
-    const harness = useRogueHarness
-      ? bench.rogueVacuousHarness
-      : this.autoHarness?.harness || this.activeContract?.formalHarness || bench.formalHarness;
-
-    this.setBusy(true, `yosys> sat -seq ${spec.seqDepth} -prove ${spec.proveSignal} 1 -dump_vcd cex.vcd ${spec.formalTop}`);
+    const spec = this.resolveFormalSpec(useRogueHarness);
+    const taskLabel = useRogueHarness ? `${this.topModule}_vacuity` : `${this.topModule}_bmc`;
+    this.setBusy(true, `sby [${taskLabel}] sat -seq ${spec.seqDepth} -prove ${spec.proveSignal} 1`);
     try {
       const res = await this.workerClient.runFormalCheck({
         rtl: this.rtlSource,
-        harness,
+        harness: spec.harness,
         formalTop: spec.formalTop,
         proveSignal: spec.proveSignal,
         reachSignal: spec.reachSignal,
@@ -579,9 +783,27 @@ export class StudioController {
         vacuityLogSha256: await sha256Hex(res.vacuity?.rawLog || ""),
         vcdSha256: res.vcdText ? await sha256Hex(res.vcdText) : null,
       };
-      this.waveformCursor = res.failingCycle >= 0 ? res.failingCycle : 0;
+      this.appendTranscript(formatSbyTranscript({
+        taskName: taskLabel,
+        mode: useRogueHarness ? "vacuity" : "bmc",
+        command: `sat -seq ${spec.seqDepth} -set-init-zero -prove ${spec.proveSignal} 1 -dump_vcd bmc_cex.vcd ${spec.formalTop}`,
+        status: res.status,
+        bound: spec.seqDepth,
+        step: res.failingCycle,
+        durationMs: res.durationMs,
+        detail: res.status === "PASS"
+          ? `Safety property ${spec.proveSignal} holds for steps 0..${spec.seqDepth} (vacuity PASS).`
+          : res.status === "VACUOUS_FAIL"
+            ? res.vacuity?.detail
+            : `Assertion failed in ${spec.formalTop}: ${spec.proveSignal} at step ${res.failingCycle}.`,
+        vcdFile: res.vcdText ? "engine_0/bmc_cex.vcd" : "",
+      }));
+      if (res.parsedVcd) {
+        this.activeTraceKey = "bmc";
+        this.waveformCursor = res.failingCycle >= 0 ? res.failingCycle : 0;
+      }
       this.version += 1;
-      await this.recordHistorySnapshot("formal");
+      await this.recordHistorySnapshot(useRogueHarness ? "vacuity" : "bmc");
       return {
         ok: true,
         status: res.status,
@@ -590,6 +812,108 @@ export class StudioController {
         bound: res.bound,
         failingCycle: res.failingCycle,
         hasCounterexampleWaveform: Boolean(res.vcdText),
+        durationMs: res.durationMs,
+      };
+    } finally {
+      this.setBusy(false);
+    }
+  }
+
+  async runProveAction() {
+    const bench = getBenchmark(this.activeBenchmarkId);
+    if (!this.autoHarness && (!bench || bench.mode === "equivalence")) {
+      return { ok: false, reason: "Unbounded k-induction requires a sequential formal harness." };
+    }
+    const spec = this.resolveFormalSpec(false);
+    this.setBusy(true, `sby [${this.topModule}_prove] sat -tempinduct -prove ${spec.proveSignal} 1 -maxsteps ${spec.seqDepth}`);
+    try {
+      const res = await this.workerClient.runUnboundedProve({
+        rtl: this.rtlSource,
+        harness: spec.harness,
+        formalTop: spec.formalTop,
+        proveSignal: spec.proveSignal,
+        reachSignal: spec.reachSignal,
+        resetSignal: spec.resetSignal,
+        resetActiveLow: spec.resetActiveLow,
+        seqDepth: spec.seqDepth,
+      });
+      this.proveResult = {
+        ...res,
+        rawLogSha256: await sha256Hex(res.rawLog || ""),
+      };
+      this.appendTranscript(formatSbyTranscript({
+        taskName: `${this.topModule}_prove`,
+        mode: "prove",
+        command: `sat -tempinduct -prove ${spec.proveSignal} 1 -set-init-zero -maxsteps ${spec.seqDepth} ${spec.formalTop}`,
+        status: res.status,
+        bound: spec.seqDepth,
+        step: res.failingCycle,
+        durationMs: res.durationMs,
+        detail: res.detail,
+        vcdFile: res.vcdText ? "engine_0/prove_cex.vcd" : "",
+      }));
+      if (res.parsedVcd) {
+        this.activeTraceKey = "prove";
+        this.waveformCursor = res.failingCycle >= 0 ? res.failingCycle : 0;
+      }
+      this.version += 1;
+      await this.recordHistorySnapshot("prove");
+      return {
+        ok: true,
+        status: res.status,
+        inductionDepth: res.inductionDepth,
+        detail: res.detail,
+        failingCycle: res.failingCycle,
+        durationMs: res.durationMs,
+      };
+    } finally {
+      this.setBusy(false);
+    }
+  }
+
+  async runLivenessAction() {
+    const bench = getBenchmark(this.activeBenchmarkId);
+    if (!this.autoHarness && (!bench || bench.mode === "equivalence")) {
+      return { ok: false, reason: "Liveness verification requires a sequential formal harness." };
+    }
+    const spec = this.resolveFormalSpec(false);
+    this.setBusy(true, `sby [${this.topModule}_live] sat -tempinduct -prove ${spec.liveSignal} 1 -maxsteps ${spec.seqDepth}`);
+    try {
+      const res = await this.workerClient.runLivenessCheck({
+        rtl: this.rtlSource,
+        harness: spec.harness,
+        formalTop: spec.formalTop,
+        liveSignal: spec.liveSignal,
+        resetSignal: spec.resetSignal,
+        resetActiveLow: spec.resetActiveLow,
+        seqDepth: spec.seqDepth,
+      });
+      this.livenessResult = {
+        ...res,
+        rawLogSha256: await sha256Hex(res.rawLog || ""),
+      };
+      this.appendTranscript(formatSbyTranscript({
+        taskName: `${this.topModule}_live`,
+        mode: "live",
+        command: `sat -tempinduct -prove ${spec.liveSignal} 1 -set-init-zero -maxsteps ${spec.seqDepth} ${spec.formalTop}`,
+        status: res.status,
+        bound: spec.seqDepth,
+        step: res.failingCycle,
+        durationMs: res.durationMs,
+        detail: res.detail,
+        vcdFile: res.vcdText ? "engine_0/live_cex.vcd" : "",
+      }));
+      if (res.parsedVcd) {
+        this.activeTraceKey = "live";
+        this.waveformCursor = res.failingCycle >= 0 ? res.failingCycle : 0;
+      }
+      this.version += 1;
+      await this.recordHistorySnapshot("live");
+      return {
+        ok: true,
+        status: res.status,
+        detail: res.detail,
+        failingCycle: res.failingCycle,
         durationMs: res.durationMs,
       };
     } finally {
@@ -606,8 +930,8 @@ export class StudioController {
       const synth = await this.autoGenerateHarnessAction();
       if (!synth.ok) return synth;
     }
-    const spec = this.autoHarness;
-    this.setBusy(true, `yosys> cover closure (${spec.coverPoints.length} reachability witnesses on ${spec.formalTop})`);
+    const spec = this.resolveFormalSpec(false);
+    this.setBusy(true, `sby [${this.topModule}_cover] reachability & bounds detection (${spec.coverPoints.length} cover points)`);
     try {
       const res = await this.workerClient.runCoverClosure({
         rtl: this.rtlSource,
@@ -620,8 +944,18 @@ export class StudioController {
       });
       this.coverResult = {
         ...res,
-        rawLogSha256: await sha256Hex(JSON.stringify(res.points)),
+        rawLogSha256: await sha256Hex(JSON.stringify(res.points.map((p) => ({ id: p.id, status: p.status, minStep: p.minStep })))),
       };
+      const coverDetails = res.points.map((p) => `${p.id}:${p.status}${p.minStep >= 0 ? `@step${p.minStep}` : ""}`).join(" ");
+      this.appendTranscript(formatSbyTranscript({
+        taskName: `${this.topModule}_cover`,
+        mode: "cover",
+        command: `cover -seq ${spec.seqDepth} (${spec.coverPoints.length} reachability targets)`,
+        status: res.status,
+        bound: spec.seqDepth,
+        durationMs: res.durationMs,
+        detail: `${res.coveredPoints}/${res.totalPoints} (${res.coveragePercent}%) · ${coverDetails}`,
+      }));
       this.version += 1;
       await this.recordHistorySnapshot("cover");
       return {
@@ -644,7 +978,7 @@ export class StudioController {
 
     if (isEquiv) {
       const goldenRtl = bench?.goldenRtl || bench?.fixedRtl;
-      this.setBusy(true, `yosys> formal mutation qualification (equivalence on ${this.topModule})`);
+      this.setBusy(true, `sby [${this.topModule}_mutation] RTL fault injection (equiv)`);
       try {
         const res = await this.workerClient.runMutationQualification({
           rtl: this.rtlSource,
@@ -656,6 +990,15 @@ export class StudioController {
           ...res,
           rawLogSha256: await sha256Hex(JSON.stringify(res.results)),
         };
+        this.appendTranscript(formatSbyTranscript({
+          taskName: `${this.topModule}_mutation`,
+          mode: "mutation",
+          command: `equiv mutation qualification on ${this.topModule}`,
+          status: res.status,
+          bound: 0,
+          durationMs: res.durationMs,
+          detail: `${res.killedMutants}/${res.totalMutants} mutants killed (${res.mutationScorePercent}%)`,
+        }));
         this.version += 1;
         await this.recordHistorySnapshot("mutation");
         return {
@@ -673,21 +1016,18 @@ export class StudioController {
       }
     }
 
-    const spec = this.autoHarness || bench;
-    const harness = this.autoHarness?.harness || this.activeContract?.formalHarness || bench?.formalHarness || "";
-    if (!spec || !harness) {
+    const spec = this.resolveFormalSpec(false);
+    if (!spec || !spec.harness) {
       const synth = await this.autoGenerateHarnessAction();
       if (!synth.ok) return synth;
     }
-    const activeSpec = this.autoHarness || bench;
-    const activeHarness = this.autoHarness?.harness || this.activeContract?.formalHarness || bench.formalHarness;
-
-    this.setBusy(true, `yosys> formal mutation qualification (fault injection on ${this.topModule})`);
+    const activeSpec = this.resolveFormalSpec(false);
+    this.setBusy(true, `sby [${this.topModule}_mutation] RTL fault injection (formal)`);
     try {
       const res = await this.workerClient.runMutationQualification({
         rtl: this.rtlSource,
         mode: "formal",
-        harness: activeHarness,
+        harness: activeSpec.harness,
         formalTop: activeSpec.formalTop,
         proveSignal: activeSpec.proveSignal,
         reachSignal: activeSpec.reachSignal,
@@ -699,6 +1039,15 @@ export class StudioController {
         ...res,
         rawLogSha256: await sha256Hex(JSON.stringify(res.results)),
       };
+      this.appendTranscript(formatSbyTranscript({
+        taskName: `${this.topModule}_mutation`,
+        mode: "mutation",
+        command: `formal mutation qualification on ${this.topModule}`,
+        status: res.status,
+        bound: activeSpec.seqDepth,
+        durationMs: res.durationMs,
+        detail: `${res.killedMutants}/${res.totalMutants} mutants killed (${res.mutationScorePercent}%)`,
+      }));
       this.version += 1;
       await this.recordHistorySnapshot("mutation");
       return {
@@ -722,7 +1071,7 @@ export class StudioController {
     if (!goldenRtl) {
       return { ok: false, reason: "No golden reference RTL available for equivalence check." };
     }
-    this.setBusy(true, "yosys> equiv_make gold gate equiv; equiv_simple -undef; equiv_induct; equiv_status");
+    this.setBusy(true, `sby [${this.topModule}_equiv] equiv_make; equiv_simple -undef; equiv_induct; equiv_status`);
     try {
       const res = await this.workerClient.runEquivalenceCheck({
         goldenRtl,
@@ -733,8 +1082,18 @@ export class StudioController {
         ...res,
         rawLogSha256: await sha256Hex(res.rawLog || ""),
       };
+      this.appendTranscript(formatSbyTranscript({
+        taskName: `${this.topModule}_equiv`,
+        mode: "equiv",
+        engine: "yosys equiv_induct",
+        command: "equiv_make gold gate equiv; equiv_simple -undef; equiv_induct; equiv_status",
+        status: res.status,
+        bound: 0,
+        durationMs: res.durationMs,
+        detail: `unproven $equiv cells = ${res.unprovenCells}`,
+      }));
       this.version += 1;
-      await this.recordHistorySnapshot("equivalence");
+      await this.recordHistorySnapshot("equiv");
       return {
         ok: true,
         status: res.status,
@@ -745,6 +1104,38 @@ export class StudioController {
     } finally {
       this.setBusy(false);
     }
+  }
+
+  async runSbyTask(taskName) {
+    if (taskName === "lint") return this.runLintAction();
+    if (taskName === "bmc") return this.runFormalAction({ useRogueHarness: false });
+    if (taskName === "prove") return this.runProveAction();
+    if (taskName === "live") return this.runLivenessAction();
+    if (taskName === "cover") return this.runCoverClosureAction();
+    if (taskName === "vacuity") return this.runFormalAction({ useRogueHarness: true });
+    if (taskName === "mutation") return this.runMutationAction();
+    if (taskName === "equiv") return this.runEquivalenceAction();
+    return { ok: false, reason: `Unknown SBY task: ${taskName}` };
+  }
+
+  async runAllSbyTasks() {
+    const bench = getBenchmark(this.activeBenchmarkId);
+    await this.runLintAction();
+    if (bench?.mode === "equivalence") {
+      await this.runEquivalenceAction();
+      if (this.equivResult?.status === "PASS") {
+        await this.runMutationAction();
+      }
+      return { ok: true, mode: "equivalence" };
+    }
+    await this.runFormalAction({ useRogueHarness: false });
+    await this.runProveAction();
+    await this.runLivenessAction();
+    await this.runCoverClosureAction();
+    if (this.formalResult?.status === "PASS") {
+      await this.runMutationAction();
+    }
+    return { ok: true, mode: "formal" };
   }
 
   collectChecksForPassport() {
@@ -779,6 +1170,26 @@ export class StudioController {
         },
       );
     }
+    if (this.proveResult) {
+      checks.push({
+        check_id: "CHK-PROVE-01",
+        requirement_id: "REQ-SBY-INDUCT",
+        method: this.proveResult.method,
+        status: this.proveResult.status === "UNKNOWN" ? "INCONCLUSIVE" : this.proveResult.status,
+        bound: this.proveResult.inductionDepth,
+        raw_log_sha256: this.proveResult.rawLogSha256,
+      });
+    }
+    if (this.livenessResult) {
+      checks.push({
+        check_id: "CHK-LIVE-01",
+        requirement_id: "REQ-SBY-LIVENESS",
+        method: this.livenessResult.method,
+        status: this.livenessResult.status === "UNKNOWN" ? "INCONCLUSIVE" : this.livenessResult.status,
+        bound: this.livenessResult.bound,
+        raw_log_sha256: this.livenessResult.rawLogSha256,
+      });
+    }
     if (this.equivResult) {
       checks.push({
         check_id: "CHK-EQUIV-01",
@@ -794,7 +1205,7 @@ export class StudioController {
         requirement_id: "REQ-QUAL-COVER",
         method: this.coverResult.method,
         status: this.coverResult.status,
-        bound: this.autoHarness?.seqDepth || bench?.seqDepth || 8,
+        bound: this.sbyConfig?.depth || 8,
         raw_log_sha256: this.coverResult.rawLogSha256,
       });
     }
@@ -804,7 +1215,7 @@ export class StudioController {
         requirement_id: "REQ-QUAL-MUTATION",
         method: this.mutationResult.method,
         status: this.mutationResult.status,
-        bound: this.autoHarness?.seqDepth || bench?.seqDepth || 8,
+        bound: this.sbyConfig?.depth || 8,
         raw_log_sha256: this.mutationResult.rawLogSha256,
       });
     }
@@ -839,7 +1250,7 @@ export class StudioController {
           top: this.topModule,
           mode,
           auto_harness: mode === "formal",
-          seq_depth: this.autoHarness?.seqDepth || bench?.seqDepth || 8,
+          seq_depth: this.sbyConfig?.depth || 8,
         },
       ],
     });
@@ -860,6 +1271,8 @@ export class StudioController {
     if (lintStatus !== "PASS") failureReasons.push(`Lint status is ${lintStatus}.`);
     if (mode === "formal" && vacuityStatus === "VACUOUS_FAIL") failureReasons.push("Vacuity guard blocked proof.");
     if (formalStatus !== "PASS") failureReasons.push(`Formal/LEC status is ${formalStatus}.`);
+    if (this.proveResult && this.proveResult.status !== "PASS") failureReasons.push(`Unbounded prove status is ${this.proveResult.status}.`);
+    if (this.livenessResult && this.livenessResult.status !== "PASS") failureReasons.push(`Liveness status is ${this.livenessResult.status}.`);
     if (this.coverResult && this.coverResult.coveragePercent < 100) {
       failureReasons.push(`Cover closure ${this.coverResult.coveragePercent}% below 100% gate.`);
     }
@@ -884,7 +1297,7 @@ export class StudioController {
           vacuityStatus,
           formalStatus,
           failingCycle: this.formalResult?.failingCycle >= 0 ? this.formalResult.failingCycle : null,
-          bound: this.formalResult?.bound ?? (this.autoHarness?.seqDepth || bench?.seqDepth || 8),
+          bound: this.formalResult?.bound ?? (this.sbyConfig?.depth || 8),
           cover: this.coverResult,
           mutation: this.mutationResult,
           gatePassed,
@@ -903,7 +1316,8 @@ export class StudioController {
       workflowYaml,
       prSummaryMarkdown: formatPrSummaryMarkdown(report),
       rtmCsv: formatRtmCsv(report),
-      harnessVerilog: this.autoHarness?.harness || this.activeContract?.formalHarness || "",
+      sbyConfigText: this.sbyText,
+      harnessVerilog: this.harnessSource || "",
     };
   }
 
@@ -995,14 +1409,17 @@ export class StudioController {
     const bench = getBenchmark(this.activeBenchmarkId);
     return {
       ok: true,
-      studio: "OpenVeriff Design Assurance Studio",
+      studio: "OpenVeriff SymbiYosys Formal Workbench",
       version: this.version,
-      engine: "@yowasp/yosys 0.50 WASM",
+      engine: "@yowasp/yosys 0.50 WASM (SBY Frontend)",
       egressBytesRtl: this.egressBytesRtl,
       activeBenchmark: this.activeBenchmarkId,
       activeVariant: this.activeVariant,
       topModule: this.topModule,
       sourceSha256: this.sourceSha256,
+      sbyMode: this.sbyConfig.mode,
+      sbyDepth: this.sbyConfig.depth,
+      multiclock: this.sbyConfig.multiclock,
       autoHarnessProtocol: this.autoHarness?.protocol || null,
       requirements: this.autoHarness?.requirements || bench?.requirements || [],
       activeContract: this.activeContract
@@ -1019,6 +1436,8 @@ export class StudioController {
       lintStatus: this.lintResult?.status || "NOT RUN",
       vacuityStatus: this.formalResult?.vacuity?.status || "NOT RUN",
       formalStatus: this.formalResult?.status || "NOT RUN",
+      proveStatus: this.proveResult?.status || "NOT RUN",
+      livenessStatus: this.livenessResult?.status || "NOT RUN",
       failingCycle: this.formalResult?.failingCycle ?? -1,
       equivalenceStatus: this.equivResult?.status || "NOT RUN",
       coverStatus: this.coverResult?.status || "NOT RUN",

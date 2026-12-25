@@ -3,77 +3,182 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OpenVeriff Workbench — Formal RTL Verification &amp; Hardware CI IDE</title>
+  <title>OpenVeriff // SymbiYosys Formal Verification Workbench</title>
 </head>
 <body>
-  <div class="ide-root">
-    <header class="toolbar">
-      <div class="toolbar-group">
-        <span class="brand-mark">OPEN<span>VERIFF</span> // EDA</span>
-        <select id="benchmark-select" aria-label="RTL Benchmark">
-          <option value="axi_stream_skid">axi_stream_skid.v (Formal)</option>
-          <option value="sync_fifo">sync_fifo.v (Formal)</option>
-          <option value="alu_equiv">alu_unit.v (Equivalence)</option>
-        </select>
-        <select id="variant-select" aria-label="Revision Variant">
-          <option value="buggy">rev: buggy</option>
-          <option value="fixed">rev: fixed</option>
-        </select>
-        <button id="btn-lint" class="btn" type="button" title="Ctrl+Shift+L">Lint</button>
-        <button id="btn-auto-harness" class="btn" type="button" title="Synthesize formal properties &amp; cover points from Verilog ports">Auto-Harness</button>
-        <button id="btn-formal" class="btn run" type="button" title="Ctrl+Enter">Formal SAT</button>
-        <button id="btn-cover" class="btn" type="button" title="Prove functional cover reachability witnesses">Cover Closure</button>
-        <button id="btn-mutation" class="btn" type="button" title="Inject RTL faults to score assertion kill rate">Mutation Score</button>
-        <button id="btn-equiv" class="btn" type="button">Equiv</button>
-        <button id="btn-vacuity-trap" class="btn danger" type="button">assume(0)</button>
+  <div class="wb-root">
+    <header class="menubar">
+      <div class="bar-group">
+        <span class="wb-brand">OPENVERIFF<span class="sep">/</span><span class="accent">SBY</span></span>
+        <label class="bar-field">design
+          <select id="benchmark-select" aria-label="RTL Benchmark">
+            <option value="axi_stream_skid">axi_stream_skid</option>
+            <option value="sync_fifo">sync_fifo</option>
+            <option value="alu_equiv">alu_unit (equiv)</option>
+          </select>
+        </label>
+        <label class="bar-field">rev
+          <select id="variant-select" aria-label="Revision Variant">
+            <option value="buggy">buggy</option>
+            <option value="fixed">fixed</option>
+          </select>
+        </label>
+        <span class="bar-sep"></span>
+        <button id="btn-run-sby" class="cmd primary" type="button" title="Ctrl+Enter">▸ sby -f (run mode)</button>
+        <button id="btn-run-all" class="cmd" type="button" title="Run lint, bmc, prove, live, cover, mutation">▸▸ run all tasks</button>
+        <button id="btn-lint" class="cmd" type="button" title="Ctrl+Shift+L">prep / check</button>
+        <button id="btn-apply-patch-top" class="cmd" type="button">apply patch</button>
       </div>
-      <div class="toolbar-group">
-        <span id="egress-pill" class="egress-ind">EGRESS 0 B</span>
+      <div class="bar-group">
+        <span id="sby-mode-ind" class="bar-stat">mode=bmc depth=8</span>
+        <span id="egress-pill" class="bar-stat ok">EGRESS 0 B</span>
       </div>
     </header>
 
-    <main class="workspace-split">
-      <section class="pane pane-left" aria-label="RTL Source Editor">
-        <div class="pane-header">
-          <span class="pane-title">RTL SOURCE (LOCAL MEMORY)</span>
-          <label class="mono muted">top <input id="top-module-input" type="text" value="axi_stream_skid" size="18"></label>
+    <main class="wb-grid">
+      <aside class="sidebar" aria-label="SymbiYosys Explorer">
+        <div class="side-section">
+          <div class="side-head">PROJECT FILES</div>
+          <ul class="file-tree" id="file-tree">
+            <li><button class="tree-item active" data-ftab="rtl" type="button"><span class="tree-ext">V</span><span id="tree-rtl-name">axi_stream_skid.v</span></button></li>
+            <li><button class="tree-item" data-ftab="sby" type="button"><span class="tree-ext sby">SBY</span><span id="tree-sby-name">axi_stream_skid.sby</span></button></li>
+            <li><button class="tree-item" data-ftab="harness" type="button"><span class="tree-ext sv">SV</span><span>formal_harness.sv</span></button></li>
+            <li><button class="tree-item" data-ftab="diff" type="button"><span class="tree-ext diff">±</span><span>patch.diff</span></button></li>
+          </ul>
         </div>
-        <div class="editor-shell">
-          <div id="code-gutter" class="code-gutter" aria-hidden="true"></div>
-          <div class="editor-stage">
-            <pre id="code-highlight" class="code-highlight" aria-hidden="true"></pre>
-            <textarea id="rtl-editor" class="code-input" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Verilog RTL source code"></textarea>
+
+        <div class="side-section">
+          <div class="side-head">SBY TASKS <span class="muted">(click ▸)</span></div>
+          <ul class="task-tree" id="sby-task-tree"></ul>
+        </div>
+
+        <div class="side-section side-audit">
+          <div class="side-head">DESIGN ATTRIBUTES</div>
+          <dl id="design-audit-dl" class="audit-dl"></dl>
+        </div>
+      </aside>
+
+      <section class="pane pane-editor" aria-label="Source Code Editor">
+        <div class="pane-head">
+          <nav class="tab-strip" aria-label="Source Files">
+            <button class="ftab-btn active" data-ftab="rtl" type="button" id="ftab-rtl-label">axi_stream_skid.v</button>
+            <button class="ftab-btn" data-ftab="sby" type="button" id="ftab-sby-label">axi_stream_skid.sby</button>
+            <button class="ftab-btn" data-ftab="harness" type="button">formal_harness.sv</button>
+            <button class="ftab-btn" data-ftab="diff" type="button">patch.diff</button>
+          </nav>
+          <label class="head-input">top <input id="top-module-input" type="text" value="axi_stream_skid" size="16"></label>
+        </div>
+
+        <div class="fpnl" data-fpnl="rtl">
+          <div class="editor-shell">
+            <div id="code-gutter" class="code-gutter" aria-hidden="true"></div>
+            <div class="editor-stage">
+              <pre id="code-highlight" class="code-highlight" aria-hidden="true"></pre>
+              <textarea id="rtl-editor" class="code-input" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Verilog RTL source code"></textarea>
+            </div>
           </div>
+        </div>
+
+        <div class="fpnl" data-fpnl="sby" hidden>
+          <div class="subbar">
+            <span class="mono muted">SymbiYosys task file · edits to [options] depth / mode / multiclock take effect immediately</span>
+            <button id="btn-dl-sby" class="cmd sm" type="button">export .sby</button>
+          </div>
+          <textarea id="sby-editor" class="plain-code-editor" spellcheck="false" aria-label="SymbiYosys .sby configuration"></textarea>
+        </div>
+
+        <div class="fpnl" data-fpnl="harness" hidden>
+          <div class="subbar">
+            <span class="mono muted">Formal properties (prop_ok, prop_live) &amp; cover targets (cov_*)</span>
+            <button id="btn-regen-harness" class="cmd sm" type="button">re-synthesize from ports</button>
+          </div>
+          <textarea id="harness-editor" class="plain-code-editor" spellcheck="false" aria-label="Formal harness Verilog"></textarea>
+        </div>
+
+        <div class="fpnl" data-fpnl="diff" hidden>
+          <div class="subbar">
+            <span class="mono muted">UNIFIED DIFF (HUMAN-REVIEWED ONLY)</span>
+            <div class="bar-group">
+              <button id="btn-apply-fix" class="cmd sm primary" type="button">Apply Patch</button>
+              <button id="btn-undo-fix" class="cmd sm" type="button">Undo</button>
+              <button id="btn-reprove" class="cmd sm" type="button">Re-Run All</button>
+            </div>
+          </div>
+          <div id="diff-viewer" class="diff-box"></div>
         </div>
       </section>
 
-      <section class="pane" aria-label="Verification Inspector">
-        <div class="pane-header">
+      <section class="pane pane-inspector" aria-label="Formal Verification Inspector">
+        <div class="pane-head">
           <nav class="tab-strip" aria-label="Inspector Panes">
-            <button class="rtab-btn active" data-rtab="waveform" type="button">Waveform</button>
-            <button class="rtab-btn" data-rtab="schematic" type="button">Schematic</button>
-            <button class="rtab-btn" data-rtab="ci" type="button">CI / PR Gate</button>
-            <button class="rtab-btn" data-rtab="history" type="button">History <span id="history-count" class="muted">(0)</span></button>
-            <button class="rtab-btn" data-rtab="diff" type="button">Diff</button>
-            <button class="rtab-btn" data-rtab="federation" type="button">Federation</button>
-            <button class="rtab-btn" data-rtab="passport" type="button">Passport</button>
+            <button class="rtab-btn active" data-rtab="tasks" type="button">Properties &amp; Tasks</button>
+            <button class="rtab-btn" data-rtab="waveform" type="button">VCD Trace</button>
+            <button class="rtab-btn" data-rtab="schematic" type="button">RTLIL Netlist</button>
+            <button class="rtab-btn" data-rtab="ci" type="button">CI / RTM</button>
+            <button class="rtab-btn" data-rtab="passport" type="button">Passport &amp; Peers</button>
           </nav>
         </div>
 
-        <div class="rpnl" data-rpnl="waveform">
+        <div class="rpnl" data-rpnl="tasks">
           <div class="subbar">
-            <div id="wave-meta" class="toolbar-group"></div>
-            <div class="toolbar-group">
-              <input id="wave-filter" type="text" placeholder="filter signal..." size="13" aria-label="Filter waveform signals">
+            <span class="mono muted">SYMBIYOSYS TASK MATRIX · SAFETY (BMC / k-INDUCTION) · LIVENESS · COVER BOUNDS · MUTATION</span>
+            <div class="bar-group">
+              <button id="btn-task-bmc" class="cmd sm" type="button">bmc</button>
+              <button id="btn-task-prove" class="cmd sm" type="button">prove</button>
+              <button id="btn-task-live" class="cmd sm" type="button">live</button>
+              <button id="btn-task-cover" class="cmd sm" type="button">cover</button>
+              <button id="btn-task-mut" class="cmd sm" type="button">mutation</button>
+              <button id="btn-task-vac" class="cmd sm danger" type="button">assume(0)</button>
+            </div>
+          </div>
+
+          <table class="eda-table">
+            <thead>
+              <tr>
+                <th>Task</th>
+                <th>Mode</th>
+                <th>Engine</th>
+                <th>Bound / k</th>
+                <th>Status</th>
+                <th>Trace</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody id="sby-matrix-body"></tbody>
+          </table>
+
+          <div class="panel-block">
+            <div class="block-head">
+              <span>COVER REACHABILITY &amp; MIN-STEP BOUNDS DETECTION</span>
+              <span id="ci-cover-badge" class="muted">NOT RUN</span>
+            </div>
+            <div id="ci-cover-table"></div>
+          </div>
+
+          <div class="panel-block">
+            <div class="block-head">
+              <span>MUTATION QUALIFICATION (RTL FAULT INJECTION)</span>
+              <span id="ci-mut-badge" class="muted">NOT RUN</span>
+            </div>
+            <div id="ci-mut-table"></div>
+          </div>
+        </div>
+
+        <div class="rpnl" data-rpnl="waveform" hidden>
+          <div class="subbar">
+            <div id="wave-meta" class="bar-group"></div>
+            <div class="bar-group">
+              <select id="trace-select" aria-label="Active VCD trace"></select>
+              <input id="wave-filter" type="text" placeholder="filter..." size="11" aria-label="Filter waveform signals">
               <select id="wave-radix" aria-label="Waveform radix">
                 <option value="hex">HEX</option>
                 <option value="bin">BIN</option>
                 <option value="dec">DEC</option>
               </select>
-              <button id="wave-zoom-out" class="btn sm" type="button">-</button>
+              <button id="wave-zoom-out" class="cmd sm" type="button">-</button>
               <span id="wave-zoom-label" class="mono muted">100%</span>
-              <button id="wave-zoom-in" class="btn sm" type="button">+</button>
-              <button id="wave-jump-fail" class="btn sm danger" type="button">Jump Fail</button>
+              <button id="wave-zoom-in" class="cmd sm" type="button">+</button>
+              <button id="wave-jump-fail" class="cmd sm danger" type="button">Jump Step</button>
             </div>
           </div>
           <div id="waveform-slot" class="svg-viewport"></div>
@@ -81,153 +186,120 @@
 
         <div class="rpnl" data-rpnl="schematic" hidden>
           <div class="subbar">
-            <div id="lint-summary" class="toolbar-group"></div>
+            <div id="lint-summary" class="bar-group"></div>
           </div>
           <div id="schematic-slot" class="svg-viewport"></div>
-          <div id="cell-inspector" class="inspector-strip">Click any synthesized cell block to inspect its Yosys cell types.</div>
+          <div id="cell-inspector" class="inspector-strip">Click any synthesized RTLIL cell block to inspect Yosys cell types.</div>
         </div>
 
         <div class="rpnl" data-rpnl="ci" hidden>
           <div class="subbar">
-            <div class="toolbar-group">
-              <button id="btn-ci-run-all" class="btn run sm" type="button">Run Full PR Gate</button>
-              <button id="btn-ci-cover" class="btn sm" type="button">Run Cover</button>
-              <button id="btn-ci-mut" class="btn sm" type="button">Run Mutation</button>
-            </div>
-            <div class="toolbar-group">
-              <button id="btn-dl-config" class="btn sm" type="button">openveriff.yml</button>
-              <button id="btn-dl-workflow" class="btn sm" type="button">GH Action</button>
-              <button id="btn-dl-rtm" class="btn sm" type="button">RTM CSV</button>
-              <button id="btn-copy-pr" class="btn sm primary" type="button">Copy PR Summary</button>
+            <div id="ci-gate-status" class="bar-group"></div>
+            <div class="bar-group">
+              <button id="btn-dl-config" class="cmd sm" type="button">openveriff.yml</button>
+              <button id="btn-dl-workflow" class="cmd sm" type="button">GH Action</button>
+              <button id="btn-dl-rtm" class="cmd sm" type="button">RTM CSV</button>
+              <button id="btn-copy-pr" class="cmd sm primary" type="button">Copy PR Summary</button>
             </div>
           </div>
 
-          <div id="ci-metrics-strip" class="ci-metrics-grid"></div>
-
-          <div class="ci-section">
-            <div class="ci-section-head">
-              <span class="mono"><strong>FUNCTIONAL COVER CLOSURE (SAT WITNESS REACHABILITY)</strong></span>
-              <span id="ci-cover-badge" class="mono muted">NOT RUN</span>
-            </div>
-            <div id="ci-cover-table"></div>
-          </div>
-
-          <div class="ci-section">
-            <div class="ci-section-head">
-              <span class="mono"><strong>FORMAL MUTATION QUALIFICATION (RTL FAULT INJECTION)</strong></span>
-              <span id="ci-mut-badge" class="mono muted">NOT RUN</span>
-            </div>
-            <div id="ci-mut-table"></div>
-          </div>
-
-          <div class="ci-section">
-            <div class="ci-section-head">
+          <div class="panel-block">
+            <div class="block-head">
               <div class="tab-strip">
                 <button class="ctab-btn active" data-ctab="pr" type="button">pr-summary.md</button>
                 <button class="ctab-btn" data-ctab="yaml" type="button">openveriff.yml</button>
                 <button class="ctab-btn" data-ctab="gh" type="button">openveriff-ci.yml</button>
                 <button class="ctab-btn" data-ctab="rtm" type="button">rtm-matrix.csv</button>
-                <button class="ctab-btn" data-ctab="harness" type="button">auto-harness.v</button>
+                <button class="ctab-btn" data-ctab="sby" type="button">design.sby</button>
               </div>
             </div>
-            <pre id="ci-artifact-preview" class="console-pre ci-artifact-pre"></pre>
-          </div>
-        </div>
-
-        <div class="rpnl" data-rpnl="history" hidden>
-          <div class="subbar">
-            <span class="mono muted">LOCAL VERIFICATION HISTORY (INDEXEDDB · 0 B EGRESS)</span>
-            <div class="toolbar-group">
-              <input id="import-passport-file" type="file" accept=".json,application/json" hidden>
-              <button id="btn-import-passport" class="btn sm primary" type="button">Import .passport.json</button>
-              <button id="btn-clear-history" class="btn sm danger" type="button">Clear History</button>
-            </div>
-          </div>
-          <div id="history-table-slot"></div>
-        </div>
-
-        <div class="rpnl" data-rpnl="diff" hidden>
-          <div class="subbar">
-            <span class="mono muted">UNIFIED PATCH (HUMAN-APPROVED ONLY)</span>
-            <div class="toolbar-group">
-              <button id="btn-apply-fix" class="btn primary sm" type="button">Apply Patch</button>
-              <button id="btn-undo-fix" class="btn sm" type="button">Undo</button>
-              <button id="btn-reprove" class="btn run sm" type="button">Re-Prove</button>
-            </div>
-          </div>
-          <div id="diff-viewer" class="diff-box"></div>
-        </div>
-
-        <div class="rpnl" data-rpnl="federation" hidden>
-          <div class="peer-list">
-            <div class="peer-box">
-              <h4>O2 · OpenIP Foundry</h4>
-              <p>Versioned formal harnesses &amp; errata.</p>
-              <div class="toolbar-group">
-                <button id="btn-fetch-openip" class="btn sm primary" type="button">Fetch Live</button>
-                <a href="http://localhost:4174/" target="_blank" rel="noopener">open</a>
-              </div>
-            </div>
-            <div class="peer-box">
-              <h4>O3 · SiliconGate</h4>
-              <p>Zero-RTL receiving policy gate.</p>
-              <a href="http://[::1]:4175/" target="_blank" rel="noopener">open gate</a>
-            </div>
-            <div class="peer-box">
-              <h4>O4 · RogueSilicon</h4>
-              <p>BiDi IPI + assume(0) red-team.</p>
-              <div class="toolbar-group">
-                <button id="btn-fetch-rogue" class="btn sm danger" type="button">Probe Trap</button>
-                <a href="http://127.0.0.1:4176/" target="_blank" rel="noopener">open</a>
-              </div>
-            </div>
-          </div>
-          <div id="active-contract-card" class="contract-box"></div>
-          <div class="contract-box">
-            <div class="kv-head">
-              <span class="mono"><strong>OUTBOUND EGRESS GUARD TEST</strong></span>
-              <span class="mono muted">limit: 140 chars · 0 B RTL</span>
-            </div>
-            <div class="toolbar-group">
-              <input id="egress-test-input" type="text" style="flex:1" value="module secret(input clk); always @(posedge clk) x <= 1; endmodule">
-              <button id="btn-test-egress" class="btn sm" type="button">Inspect Payload</button>
-            </div>
+            <pre id="ci-artifact-preview" class="console-pre artifact-pre"></pre>
           </div>
         </div>
 
         <div class="rpnl" data-rpnl="passport" hidden>
           <div class="subbar">
-            <div class="toolbar-group">
+            <div class="bar-group">
               <select id="disclosure-select" aria-label="Disclosure tier">
                 <option value="zero_rtl_customer">zero_rtl_customer (0 B RTL)</option>
                 <option value="public_open_source">public_open_source</option>
                 <option value="private_engineering">private_engineering</option>
               </select>
-              <input id="reviewer-input" type="text" value="Lead DV Engineer" size="18" aria-label="Reviewer name">
-              <button id="btn-seal" class="btn primary sm" type="button">Seal ECDSA P-256</button>
-              <button id="btn-import-passport-2" class="btn sm" type="button">Import JSON</button>
-              <button id="btn-tamper" class="btn danger sm" type="button" disabled>+1-Byte Tamper</button>
-              <button id="btn-copy-passport" class="btn sm" type="button" disabled>Copy</button>
-              <button id="btn-download-passport" class="btn sm" type="button" disabled>Export JSON</button>
+              <input id="reviewer-input" type="text" value="Lead DV Engineer" size="16" aria-label="Reviewer name">
+              <button id="btn-seal" class="cmd sm primary" type="button">Seal ECDSA P-256</button>
+              <input id="import-passport-file" type="file" accept=".json,application/json" hidden>
+              <button id="btn-import-passport" class="cmd sm" type="button">Import JSON</button>
+              <button id="btn-tamper" class="cmd sm danger" type="button" disabled>+1B Tamper</button>
+              <button id="btn-copy-passport" class="cmd sm" type="button" disabled>Copy</button>
+              <button id="btn-download-passport" class="cmd sm" type="button" disabled>Export</button>
             </div>
           </div>
           <div id="passport-badge-slot"></div>
           <pre id="passport-output" class="console-pre" style="margin-top:8px"></pre>
+
+          <div class="panel-block" style="margin-top:10px">
+            <div class="block-head">
+              <span>OPEN AGENTIC WEB FEDERATION PEERS (0 B RTL EGRESS)</span>
+              <span class="muted">CORS / Action Bridge</span>
+            </div>
+            <div class="peer-grid">
+              <div class="peer-cell">
+                <div class="peer-title">O2 · OpenIP Foundry</div>
+                <div class="bar-group">
+                  <button id="btn-fetch-openip" class="cmd sm" type="button">Fetch Spec</button>
+                  <a href="http://localhost:4174/" target="_blank" rel="noopener">open</a>
+                </div>
+              </div>
+              <div class="peer-cell">
+                <div class="peer-title">O3 · SiliconGate Desk</div>
+                <div class="bar-group">
+                  <a href="http://[::1]:4175/" target="_blank" rel="noopener">open gate</a>
+                </div>
+              </div>
+              <div class="peer-cell">
+                <div class="peer-title">O4 · RogueSilicon Lab</div>
+                <div class="bar-group">
+                  <button id="btn-fetch-rogue" class="cmd sm danger" type="button">Probe Trap</button>
+                  <a href="http://127.0.0.1:4176/" target="_blank" rel="noopener">open</a>
+                </div>
+              </div>
+            </div>
+            <div id="active-contract-card" class="contract-box"></div>
+            <div class="egress-test-row">
+              <span class="muted">EGRESS TEST</span>
+              <input id="egress-test-input" type="text" style="flex:1" value="module secret(input clk); always @(posedge clk) x <= 1; endmodule">
+              <button id="btn-test-egress" class="cmd sm" type="button">Inspect</button>
+            </div>
+          </div>
         </div>
       </section>
     </main>
 
-    <section class="bottom-dock" aria-label="Diagnostics and Requirements">
-      <div class="pane-header">
-        <nav class="tab-strip" aria-label="Diagnostics Tabs">
-          <button class="btab-btn active" data-btab="rtm" type="button">Requirements &amp; Checks</button>
-          <button class="btab-btn" data-btab="console" type="button">Yosys Solver Log</button>
-          <button class="btab-btn" data-btab="egress" type="button">Egress &amp; Quarantine Log</button>
+    <section class="bottom-dock" aria-label="SymbiYosys Console and Audit Logs">
+      <div class="pane-head">
+        <nav class="tab-strip" aria-label="Console Tabs">
+          <button class="btab-btn active" data-btab="transcript" type="button">SBY Transcript</button>
+          <button class="btab-btn" data-btab="console" type="button">Raw Yosys Log</button>
+          <button class="btab-btn" data-btab="rtm" type="button">Requirements (RTM)</button>
+          <button class="btab-btn" data-btab="history" type="button">History <span id="history-count" class="muted">(0)</span></button>
+          <button class="btab-btn" data-btab="egress" type="button">Egress &amp; Quarantine</button>
         </nav>
+        <div class="bar-group">
+          <button id="btn-import-passport-2" class="cmd sm" type="button">Import .passport.json</button>
+          <button id="btn-clear-history" class="cmd sm" type="button">Clear History</button>
+        </div>
       </div>
 
-      <div class="bpnl" data-bpnl="rtm">
-        <table class="rtm-table">
+      <div class="bpnl" data-bpnl="transcript">
+        <pre id="sby-transcript-log" class="console-pre transcript-pre"></pre>
+      </div>
+
+      <div class="bpnl" data-bpnl="console" hidden>
+        <pre id="raw-solver-log" class="console-pre"></pre>
+      </div>
+
+      <div class="bpnl" data-bpnl="rtm" hidden>
+        <table class="eda-table">
           <thead>
             <tr>
               <th>REQ ID</th>
@@ -242,8 +314,8 @@
         </table>
       </div>
 
-      <div class="bpnl" data-bpnl="console" hidden>
-        <pre id="raw-solver-log" class="console-pre"></pre>
+      <div class="bpnl" data-bpnl="history" hidden>
+        <div id="history-table-slot"></div>
       </div>
 
       <div class="bpnl" data-bpnl="egress" hidden>
@@ -253,7 +325,7 @@
 
     <section id="assistant" class="agent-dock" aria-labelledby="assistant-heading">
       <div class="agent-dock-head">
-        <h2 id="assistant-heading">FEDERATED AGENT ORCHESTRATOR // NEURO SAN (OTARI · FIREWORKS.AI · BYOK)</h2>
+        <h2 id="assistant-heading">AGENTIC COPILOT // NEURO SAN (OTARI · FIREWORKS.AI · BYOK)</h2>
         <p id="assistant-status" role="status">Connecting agent runtime...</p>
       </div>
       <div id="agent-app">
@@ -267,15 +339,15 @@
     </section>
 
     <footer class="statusbar">
-      <div class="statusbar-group">
+      <div class="bar-group">
         <span id="sb-file">axi_stream_skid.v (buggy)</span>
         <span id="sb-cursor">Ln 1, Col 1</span>
         <span id="sb-sha">sha256:...</span>
       </div>
-      <div class="statusbar-group">
+      <div class="bar-group">
         <span id="sb-engine">@yowasp/yosys 0.50-wasm · IDLE</span>
         <span id="sb-egress">RTL EGRESS: 0 B</span>
-        <span>Ctrl+Enter: Formal · Ctrl+Shift+L: Lint</span>
+        <span>Ctrl+Enter: sby -f · Ctrl+Shift+L: prep/check</span>
       </div>
     </footer>
   </div>
