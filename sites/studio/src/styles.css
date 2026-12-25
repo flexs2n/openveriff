@@ -458,6 +458,10 @@ table.rtm-table th {
   background: var(--bg-1);
 }
 
+tr.hist-active {
+  background: rgba(88, 166, 255, 0.08);
+}
+
 .console-pre {
   margin: 0;
   font-family: var(--mono);

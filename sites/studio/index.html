@@ -53,6 +53,7 @@
             <button class="rtab-btn active" data-rtab="waveform" type="button">Waveform</button>
             <button class="rtab-btn" data-rtab="schematic" type="button">Schematic</button>
             <button class="rtab-btn" data-rtab="ci" type="button">CI / PR Gate</button>
+            <button class="rtab-btn" data-rtab="history" type="button">History <span id="history-count" class="muted">(0)</span></button>
             <button class="rtab-btn" data-rtab="diff" type="button">Diff</button>
             <button class="rtab-btn" data-rtab="federation" type="button">Federation</button>
             <button class="rtab-btn" data-rtab="passport" type="button">Passport</button>
@@ -133,6 +134,18 @@
           </div>
         </div>
 
+        <div class="rpnl" data-rpnl="history" hidden>
+          <div class="subbar">
+            <span class="mono muted">LOCAL VERIFICATION HISTORY (INDEXEDDB · 0 B EGRESS)</span>
+            <div class="toolbar-group">
+              <input id="import-passport-file" type="file" accept=".json,application/json" hidden>
+              <button id="btn-import-passport" class="btn sm primary" type="button">Import .passport.json</button>
+              <button id="btn-clear-history" class="btn sm danger" type="button">Clear History</button>
+            </div>
+          </div>
+          <div id="history-table-slot"></div>
+        </div>
+
         <div class="rpnl" data-rpnl="diff" hidden>
           <div class="subbar">
             <span class="mono muted">UNIFIED PATCH (HUMAN-APPROVED ONLY)</span>
@@ -192,6 +205,7 @@
               </select>
               <input id="reviewer-input" type="text" value="Lead DV Engineer" size="18" aria-label="Reviewer name">
               <button id="btn-seal" class="btn primary sm" type="button">Seal ECDSA P-256</button>
+              <button id="btn-import-passport-2" class="btn sm" type="button">Import JSON</button>
               <button id="btn-tamper" class="btn danger sm" type="button" disabled>+1-Byte Tamper</button>
               <button id="btn-copy-passport" class="btn sm" type="button" disabled>Copy</button>
               <button id="btn-download-passport" class="btn sm" type="button" disabled>Export JSON</button>

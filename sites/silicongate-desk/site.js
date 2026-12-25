@@ -30,6 +30,22 @@ function renderReceipt(receipt) {
   box.innerHTML = `<h3>Signed Integrator Acceptance Receipt</h3><pre class="code">${JSON.stringify(receipt, null, 2)}</pre>`;
 }
 
+function renderReceiptHistory() {
+  const box = document.querySelector("#receipt-history");
+  if (!box) return;
+  const list = [...gateState.receipts].reverse();
+  if (list.length === 0) {
+    box.innerHTML = `<p class="muted" style="margin-top:12px">No accepted delivery receipts recorded yet (persisted locally in browser storage).</p>`;
+    return;
+  }
+  box.innerHTML = `
+    <h3 style="margin-top:16px">Past Accepted Deliveries (${list.length})</h3>
+    <ul class="rule-list">
+      ${list.map((r) => `<li class="ok"><strong>${r.receipt_id}</strong> · <span class="mono">${r.top_module}</span> · ${r.passport_id} · ${String(r.accepted_at || "").replace("T", " ").slice(0, 19)} · ${r.receiving_engineer}</li>`).join("")}
+    </ul>
+  `;
+}
+
 function wireWorkbench() {
   const input = document.querySelector("#passport-input");
   const pin = document.querySelector("#contract-pin");
@@ -68,6 +84,7 @@ function wireWorkbench() {
       const res = await gateState.recordAcceptance({});
       if (res.ok) {
         renderReceipt(res.receipt);
+        renderReceiptHistory();
       }
     });
   }
@@ -150,5 +167,6 @@ async function bootAssistant() {
 }
 
 renderPolicy();
+renderReceiptHistory();
 wireWorkbench();
 bootAssistant();

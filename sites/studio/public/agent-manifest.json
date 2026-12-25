@@ -88,6 +88,8 @@
       "run_equivalence_check",
       "inspect_rtl_diff",
       "export_ci_config",
+      "list_verification_history",
+      "restore_verification_run",
       "verify_passport_bundle",
       "seal_verification_passport"
     ]

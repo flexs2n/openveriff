@@ -182,12 +182,32 @@ export async function signAcceptanceReceipt(evaluation, receivingEngineer = "Sil
   };
 }
 
-export class GateState {
+export const RECEIPTS_STORAGE_KEY = "silicongate-receipts-v1";
+
+function loadPersistedReceipts() {
+  try {
+    if (typeof localStorage === "undefined") return [];
+    const raw = localStorage.getItem(RECEIPTS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePersistedReceipts(receipts) {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(RECEIPTS_STORAGE_KEY, JSON.stringify(receipts.slice(0, 50)));
+  } catch {}
+}
+
+class GateState {
   constructor() {
     this.version = 1;
     this.lastPassportJson = "";
     this.lastEvaluation = null;
-    this.receipts = [];
+    this.receipts = loadPersistedReceipts();
   }
 
   getState() {
@@ -198,6 +218,7 @@ export class GateState {
       lastEvaluation: this.lastEvaluation,
       receiptCount: this.receipts.length,
       latestReceipt: this.receipts[this.receipts.length - 1] || null,
+      receipts: this.receipts,
     };
   }
 
@@ -233,6 +254,7 @@ export class GateState {
     }
     const receipt = await signAcceptanceReceipt(check.evaluation, check.engineer);
     this.receipts.push(receipt);
+    savePersistedReceipts(this.receipts);
     this.version += 1;
     return { ok: true, receipt };
   }

@@ -15,7 +15,7 @@ function statusTag(status) {
   const s = status || "NOT RUN";
   const cls = s === "PASS" || s === "ACCEPTED" || s === "READY_FOR_INTEGRATOR" || s === "PINNED" || s === "ALLOWED" || s === "COVERED" || s === "KILLED"
     ? "tag pass"
-    : s === "FAIL" || s === "VACUOUS_FAIL" || s === "REJECTED" || s === "ERROR" || s === "BLOCKED" || s === "QUARANTINED" || s === "UNREACHABLE" || s === "SURVIVED" || s.startsWith("BLOCKED")
+    : s === "FAIL" || s.startsWith("FAIL ") || s === "VACUOUS_FAIL" || s === "REJECTED" || s === "ERROR" || s === "BLOCKED" || s === "QUARANTINED" || s === "UNREACHABLE" || s === "SURVIVED" || s.startsWith("BLOCKED")
       ? "tag fail"
       : "tag warn";
   return `<span class="${cls}">${escapeHtml(s)}</span>`;
@@ -271,6 +271,55 @@ function render(state) {
   }
 
   renderCiArtifacts(state);
+
+  const histCountEl = document.querySelector("#history-count");
+  if (histCountEl) histCountEl.textContent = `(${state.historyRuns.length})`;
+  const histSlot = document.querySelector("#history-table-slot");
+  if (histSlot) {
+    const items = state.listHistorySummaries();
+    if (items.length === 0) {
+      histSlot.innerHTML = `<div class="empty-trace">No saved runs yet. Every Lint, Formal SAT, Cover Closure, Mutation Score, or Sealed Passport is automatically persisted locally in IndexedDB and survives browser refreshes.</div>`;
+    } else {
+      histSlot.innerHTML = `
+        <table class="rtm-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Module / Rev</th>
+              <th>Event</th>
+              <th>Formal</th>
+              <th>Cover / Mut</th>
+              <th>Passport</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.map((item) => {
+              const activeCls = item.id === state.activeRunId ? " class=\"hist-active\"" : "";
+              const timeStr = String(item.createdAt || "").replace("T", " ").slice(0, 19);
+              const covStr = item.coverPercent !== null ? `${item.coverPercent}%` : "—";
+              const mutStr = item.mutationPercent !== null ? `${item.mutationPercent}%` : "—";
+              const formalLabel = item.formalStatus === "FAIL" && item.failingCycle >= 0 ? `FAIL @C${item.failingCycle}` : item.formalStatus;
+              return `
+                <tr${activeCls}>
+                  <td class="mono muted">${escapeHtml(timeStr)}</td>
+                  <td class="mono"><strong>${escapeHtml(item.topModule)}</strong> <span class="muted">(${escapeHtml(item.variant)})</span></td>
+                  <td class="mono muted">${escapeHtml(item.eventType)}</td>
+                  <td>${statusTag(formalLabel)}</td>
+                  <td class="mono muted">${escapeHtml(covStr)} / ${escapeHtml(mutStr)}</td>
+                  <td>${item.passportId ? statusTag(item.gateVerdict || "SEALED") : `<span class="mono muted">—</span>`}</td>
+                  <td class="toolbar-group">
+                    <button class="btn sm primary" data-hist-restore="${escapeHtml(item.id)}" type="button">Restore</button>
+                    <button class="btn sm danger" data-hist-delete="${escapeHtml(item.id)}" type="button">Del</button>
+                  </td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+  }
 
   const diffBox = document.querySelector("#diff-viewer");
   if (diffBox) {
@@ -546,6 +595,43 @@ function wireEvents() {
   });
   document.querySelector("#btn-copy-pr")?.addEventListener("click", async () => {
     await navigator.clipboard?.writeText(ctrl.getCiArtifactsAction().prSummaryMarkdown);
+  });
+
+  const importFileInput = document.querySelector("#import-passport-file");
+  const openImportPicker = () => importFileInput?.click();
+  document.querySelector("#btn-import-passport")?.addEventListener("click", openImportPicker);
+  document.querySelector("#btn-import-passport-2")?.addEventListener("click", openImportPicker);
+  importFileInput?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const res = await ctrl.importPassportJsonAction(text);
+    importFileInput.value = "";
+    if (res.ok) {
+      setRightTab("passport");
+    }
+  });
+  document.querySelector("#btn-clear-history")?.addEventListener("click", () => ctrl.clearHistoryRuns());
+  document.querySelector("#history-table-slot")?.addEventListener("click", async (e) => {
+    const restoreBtn = e.target.closest("[data-hist-restore]");
+    if (restoreBtn) {
+      const res = await ctrl.restoreHistoryRun(restoreBtn.dataset.histRestore);
+      if (res.ok) {
+        if (benchSelect && ctrl.activeBenchmarkId) benchSelect.value = ctrl.activeBenchmarkId;
+        if (variantSelect && (ctrl.activeVariant === "buggy" || ctrl.activeVariant === "fixed")) {
+          variantSelect.value = ctrl.activeVariant;
+        }
+        if (res.eventType === "passport" || res.eventType === "passport_import") setRightTab("passport");
+        else if (res.eventType === "cover" || res.eventType === "mutation") setRightTab("ci");
+        else if (res.eventType === "lint") setRightTab("schematic");
+        else setRightTab("waveform");
+      }
+      return;
+    }
+    const delBtn = e.target.closest("[data-hist-delete]");
+    if (delBtn) {
+      await ctrl.deleteHistoryRun(delBtn.dataset.histDelete);
+    }
   });
 
   document.querySelector("#btn-fetch-openip")?.addEventListener("click", () => ctrl.fetchPeerContract("openip"));

@@ -20,6 +20,7 @@ import {
   sha256Hex,
   tamperPassportOneByte,
 } from "@openveriff/verification-passport";
+import { VerificationHistoryStore } from "./history-store.js";
 
 export const PEER_ORIGINS = {
   openip: "http://localhost:4174",
@@ -64,11 +65,15 @@ export class StudioController {
     this.waveformFilter = "";
     this.selectedCellId = "";
     this.selectedCellInfo = "";
+    this.historyStore = options.historyStore || new VerificationHistoryStore();
+    this.historyRuns = [];
+    this.activeRunId = null;
   }
 
   async init() {
     this.sourceSha256 = await sha256Hex(this.rtlSource);
     this.activeContract = await this.buildLocalContractMirror(this.activeBenchmarkId);
+    this.historyRuns = await this.historyStore.listRuns();
     this.notify();
   }
 
@@ -147,6 +152,137 @@ export class StudioController {
     this.lastVerification = null;
     this.selectedCellId = "";
     this.selectedCellInfo = "";
+    this.activeRunId = null;
+  }
+
+  async recordHistorySnapshot(eventType) {
+    const id = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const snapshot = {
+      id,
+      createdAt: new Date().toISOString(),
+      eventType,
+      benchmarkId: this.activeBenchmarkId,
+      variant: this.activeVariant,
+      topModule: this.topModule,
+      sourceSha256: this.sourceSha256,
+      rtlSource: this.rtlSource,
+      activeContract: this.activeContract,
+      autoHarness: this.autoHarness,
+      lintResult: this.lintResult,
+      formalResult: this.formalResult,
+      equivResult: this.equivResult,
+      coverResult: this.coverResult,
+      mutationResult: this.mutationResult,
+      sealedPassport: this.sealedPassport,
+      lastVerification: this.lastVerification,
+      waveformCursor: this.waveformCursor,
+    };
+    await this.historyStore.saveRun(snapshot);
+    this.activeRunId = id;
+    this.historyRuns = await this.historyStore.listRuns();
+    this.notify();
+    return id;
+  }
+
+  listHistorySummaries() {
+    return this.historyRuns.map((r) => ({
+      id: r.id,
+      createdAt: r.createdAt,
+      eventType: r.eventType,
+      benchmarkId: r.benchmarkId,
+      variant: r.variant,
+      topModule: r.topModule,
+      sourceSha256: r.sourceSha256,
+      lintStatus: r.lintResult?.status || "NOT RUN",
+      formalStatus: r.formalResult?.status || r.equivResult?.status || "NOT RUN",
+      failingCycle: r.formalResult?.failingCycle ?? -1,
+      coverPercent: r.coverResult?.coveragePercent ?? null,
+      mutationPercent: r.mutationResult?.mutationScorePercent ?? null,
+      passportId: r.sealedPassport?.passport_id || null,
+      gateVerdict: r.sealedPassport?.review?.gate_verdict || null,
+    }));
+  }
+
+  async restoreHistoryRun(runId) {
+    const rec = await this.historyStore.getRun(runId);
+    if (!rec) {
+      return { ok: false, reason: `Verification run not found: ${runId}` };
+    }
+    this.previousRtl = this.rtlSource;
+    this.activeBenchmarkId = rec.benchmarkId || this.activeBenchmarkId;
+    this.activeVariant = rec.variant || "restored";
+    this.topModule = rec.topModule || this.topModule;
+    this.rtlSource = rec.rtlSource ?? this.rtlSource;
+    this.sourceSha256 = rec.sourceSha256 || (await sha256Hex(this.rtlSource));
+    this.activeContract = rec.activeContract || this.activeContract;
+    this.autoHarness = rec.autoHarness || null;
+    this.lintResult = rec.lintResult || null;
+    this.formalResult = rec.formalResult || null;
+    this.equivResult = rec.equivResult || null;
+    this.coverResult = rec.coverResult || null;
+    this.mutationResult = rec.mutationResult || null;
+    this.sealedPassport = rec.sealedPassport || null;
+    this.lastVerification = rec.lastVerification || null;
+    this.tamperedMode = false;
+    this.waveformCursor = rec.waveformCursor ?? 0;
+    this.selectedCellId = "";
+    this.selectedCellInfo = "";
+    this.activeRunId = rec.id;
+    this.version += 1;
+    this.notify();
+    return {
+      ok: true,
+      runId: rec.id,
+      eventType: rec.eventType,
+      topModule: this.topModule,
+      variant: this.activeVariant,
+      lintStatus: this.lintResult?.status || "NOT RUN",
+      formalStatus: this.formalResult?.status || this.equivResult?.status || "NOT RUN",
+      coverPercent: this.coverResult?.coveragePercent ?? null,
+      mutationPercent: this.mutationResult?.mutationScorePercent ?? null,
+      passportId: this.sealedPassport?.passport_id || null,
+    };
+  }
+
+  async deleteHistoryRun(runId) {
+    await this.historyStore.deleteRun(runId);
+    if (this.activeRunId === runId) {
+      this.activeRunId = null;
+    }
+    this.historyRuns = await this.historyStore.listRuns();
+    this.notify();
+    return { ok: true, remaining: this.historyRuns.length };
+  }
+
+  async clearHistoryRuns() {
+    await this.historyStore.clearAll();
+    this.activeRunId = null;
+    this.historyRuns = [];
+    this.notify();
+    return { ok: true, remaining: 0 };
+  }
+
+  async importPassportJsonAction(passportJson) {
+    let parsed;
+    try {
+      parsed = typeof passportJson === "string" ? JSON.parse(passportJson) : passportJson;
+    } catch {
+      return { ok: false, reason: "Invalid passport JSON file." };
+    }
+    const verification = await evaluatePassportAgainstPolicy(parsed);
+    this.sealedPassport = parsed;
+    this.tamperedMode = false;
+    this.lastVerification = verification;
+    this.version += 1;
+    await this.recordHistorySnapshot("passport_import");
+    return {
+      ok: true,
+      passportId: parsed?.passport_id || "unknown",
+      topModule: parsed?.design_revision?.top_module || this.topModule,
+      accepted: verification.accepted,
+      verdict: verification.verdict,
+      findings: verification.findings,
+    };
   }
 
   async loadBenchmark(benchmarkId, variant = "buggy") {
@@ -396,6 +532,7 @@ export class StudioController {
       this.selectedCellId = "";
       this.selectedCellInfo = "";
       this.version += 1;
+      await this.recordHistorySnapshot("lint");
       return {
         ok: true,
         status: res.status,
@@ -444,6 +581,7 @@ export class StudioController {
       };
       this.waveformCursor = res.failingCycle >= 0 ? res.failingCycle : 0;
       this.version += 1;
+      await this.recordHistorySnapshot("formal");
       return {
         ok: true,
         status: res.status,
@@ -485,6 +623,7 @@ export class StudioController {
         rawLogSha256: await sha256Hex(JSON.stringify(res.points)),
       };
       this.version += 1;
+      await this.recordHistorySnapshot("cover");
       return {
         ok: true,
         status: res.status,
@@ -518,6 +657,7 @@ export class StudioController {
           rawLogSha256: await sha256Hex(JSON.stringify(res.results)),
         };
         this.version += 1;
+        await this.recordHistorySnapshot("mutation");
         return {
           ok: true,
           status: res.status,
@@ -560,6 +700,7 @@ export class StudioController {
         rawLogSha256: await sha256Hex(JSON.stringify(res.results)),
       };
       this.version += 1;
+      await this.recordHistorySnapshot("mutation");
       return {
         ok: true,
         status: res.status,
@@ -593,6 +734,7 @@ export class StudioController {
         rawLogSha256: await sha256Hex(res.rawLog || ""),
       };
       this.version += 1;
+      await this.recordHistorySnapshot("equivalence");
       return {
         ok: true,
         status: res.status,
@@ -817,7 +959,7 @@ export class StudioController {
     this.tamperedMode = false;
     this.lastVerification = await evaluatePassportAgainstPolicy(passport);
     this.version += 1;
-    this.notify();
+    await this.recordHistorySnapshot("passport");
     return {
       ok: true,
       passportId: passport.passport_id,
@@ -885,6 +1027,8 @@ export class StudioController {
       mutationScorePercent: this.mutationResult?.mutationScorePercent ?? null,
       sealedPassportId: this.sealedPassport?.passport_id || null,
       sealedGateVerdict: this.sealedPassport?.review?.gate_verdict || null,
+      savedHistoryCount: this.historyRuns.length,
+      activeRunId: this.activeRunId,
       peers: PEER_ORIGINS,
     };
   }

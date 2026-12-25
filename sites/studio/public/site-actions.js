@@ -175,6 +175,39 @@ export function registerActions(actions) {
   });
 
   actions.register({
+    name: "list_verification_history",
+    description: "List past verification runs saved locally in browser IndexedDB (including lint, formal SAT, cover closure, mutation score, and sealed or imported passports).",
+    effect: "read",
+    availability: "local-only",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    execute() {
+      const ctrl = getController();
+      if (!ctrl) return { ok: false, reason: "Studio workbench is still initializing." };
+      return { ok: true, count: ctrl.historyRuns.length, runs: ctrl.listHistorySummaries() };
+    },
+  });
+
+  actions.register({
+    name: "restore_verification_run",
+    description: "Restore a past verification run by its runId from browser IndexedDB, reloading its RTL source, VCD counterexample waveform, cover/mutation results, and passport.",
+    effect: "write",
+    availability: "local-only",
+    inputSchema: {
+      type: "object",
+      properties: {
+        runId: { type: "string", description: "The saved run ID returned by list_verification_history." },
+      },
+      required: ["runId"],
+      additionalProperties: false,
+    },
+    execute(args) {
+      const ctrl = getController();
+      if (!ctrl) return { ok: false, reason: "Studio workbench is still initializing." };
+      return ctrl.restoreHistoryRun(args.runId);
+    },
+  });
+
+  actions.register({
     name: "verify_passport_bundle",
     description: "Deterministically verify an openveriff-passport/v1 JSON bundle (ECDSA P-256 signature, SHA-256 digest, Zero-RTL boundary, anti-vacuity, and checks).",
     effect: "read",
