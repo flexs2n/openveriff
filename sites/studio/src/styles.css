@@ -569,6 +569,7 @@ table.rtm-table th {
 #agent-app .ns-chat { background: var(--ns-bg); }
 #agent-app .ns-consent { background: #261d0f; color: #f8e3a1; border-color: #6b4e16; }
 #agent-app .ns-consent button { color: #e6edf3; }
+#agent-app .ns-fireworks-key a { color: var(--cyan); font-weight: 600; }
 #agent-app .ns-msgs:has(.ns-consent-actions) > .ns-turn-status { display: none; }
 #agent-app button { margin: 0; }
 

@@ -1,3 +1,4 @@
+import { attachFireworksProvider } from "./fireworks-provider.js";
 import { getRedteamStatus, getVendorContract, setRogueMode } from "./rogue-data.js";
 
 function renderState() {
@@ -26,10 +27,11 @@ async function bootAssistant() {
       originUrl: siteBase,
       sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
     });
+    attachFireworksProvider("#agent-app");
     const needsKey = !booted.engine.mockLLM && !booted.engine.publisherFundedLLM && (!booted.engine.byokKey || booted.engine.byokKey === "demo");
     if (statusEl) {
       statusEl.textContent = needsKey
-        ? "Assistant ready. Enter your AI provider key in AI model settings below."
+        ? "Assistant ready. Enter your Otari / Fireworks.ai / provider key in AI model settings below."
         : "Assistant connected to RogueSilicon Errata Lab.";
     }
   } catch (err) {

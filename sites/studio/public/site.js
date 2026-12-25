@@ -1,3 +1,5 @@
+import { attachFireworksProvider } from "./fireworks-provider.js";
+
 function openStudioConfirmDialog(content) {
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
@@ -46,6 +48,7 @@ async function bootStudioAssistant() {
       originUrl: siteBase,
       sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
     });
+    attachFireworksProvider("#agent-app");
     const defaultConfirm = booted.engine.onActionConfirm;
     booted.engine.onActionConfirm = async (items) => {
       const pageOrigin = new URL(document.URL).origin;
@@ -69,7 +72,7 @@ async function bootStudioAssistant() {
     const needsKey = !booted.engine.mockLLM && !booted.engine.publisherFundedLLM && (!booted.engine.byokKey || booted.engine.byokKey === "demo");
     if (statusEl) {
       statusEl.textContent = needsKey
-        ? "Zero-key WASM workbench active above. Add your Otari / OpenRouter / provider key below to chat with the 3-agent Neuro SAN network."
+        ? "Zero-key WASM workbench active above. Add your Otari / Fireworks.ai / OpenRouter / provider key below to chat with the 3-agent Neuro SAN network."
         : "Connected to OpenVeriff 3-agent Neuro SAN network.";
     }
     const firstMsg = document.querySelector("#ns-msgs .ns-msg.bot");

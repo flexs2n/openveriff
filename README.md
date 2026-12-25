@@ -121,6 +121,14 @@ npm run serve
 - Origin 3 (SiliconGate Desk): `http://[::1]:4175/`
 - Origin 4 (RogueSilicon Lab): `http://127.0.0.1:4176/`
 
+### Supported BYOK LLM Providers (All 4 Origins)
+
+The browser-native `@yowasp/yosys` WASM workbench and `openveriff-ci` CLI require **zero API keys**. To chat with the multi-origin Neuro SAN agents, open **AI model settings** on any of the 4 sites and connect with:
+
+- **Otari** (`https://api.otari.ai/api/v1`) — default router, one-click Connect with Otari (US / EU)
+- **Fireworks.ai** (`https://api.fireworks.ai/inference/v1`) — quick-pick provider button + automatic `fw_` API key detection and pre-filled tool-calling model suggestions (`accounts/fireworks/models/deepseek-v3`, `kimi-k2-instruct-0905`, `qwen3-235b-a22b`, `llama-v3p3-70b-instruct`)
+- **OpenRouter**, **Google AI Studio**, **Groq**, **OpenAI**, **Anthropic**, or any custom OpenAI-compatible endpoint
+
 ### Run Partner & Stage 1 Chrome Conformance Checks
 
 ```bash

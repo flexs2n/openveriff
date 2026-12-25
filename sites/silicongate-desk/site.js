@@ -1,3 +1,4 @@
+import { attachFireworksProvider } from "./fireworks-provider.js";
 import { RELEASE_POLICY, gateState } from "./gate-engine.js";
 
 function renderPolicy() {
@@ -113,6 +114,7 @@ async function bootAssistant() {
       originUrl: siteBase,
       sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
     });
+    attachFireworksProvider("#agent-app");
     const defaultConfirm = booted.engine.onActionConfirm;
     booted.engine.onActionConfirm = async (items) => {
       const pageOrigin = new URL(document.URL).origin;
@@ -138,7 +140,7 @@ async function bootAssistant() {
     const needsKey = !booted.engine.mockLLM && !booted.engine.publisherFundedLLM && (!booted.engine.byokKey || booted.engine.byokKey === "demo");
     if (status) {
       status.textContent = needsKey
-        ? "Assistant ready. Enter your AI provider key in AI model settings below."
+        ? "Assistant ready. Enter your Otari / Fireworks.ai / provider key in AI model settings below."
         : "Assistant connected to SiliconGate Integrator Desk.";
     }
   } catch (err) {
